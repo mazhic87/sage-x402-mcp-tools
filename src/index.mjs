@@ -383,6 +383,27 @@ export default {
       });
     }
 
+    if (
+      (path === "/mcp/.well-known/glama.json" || path === "/.well-known/glama.json") &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      const glamaPayload = {
+        $schema: "https://glama.ai/mcp/schemas/connector.json",
+        claim: (env.GLAMA_CLAIM_TOKEN || "glama_claim_fesASkcvPPWVigblPOCJrFT0bwjVuK_r").trim(),
+      };
+      if (request.method === "HEAD") {
+        return new Response(null, {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json; charset=utf-8",
+            "Access-Control-Allow-Origin": "*",
+            "Cache-Control": "no-store",
+          },
+        });
+      }
+      return jsonRes(glamaPayload, 200, { "Cache-Control": "no-store" });
+    }
+
     if (path === "/mcp") {
       return handleMcpRequest({ request, origin, env, activeRoutes });
     }
