@@ -1,0 +1,272 @@
+// Dual-Version x402 Protocol (v2 Header + v1 JSON Body simultaneously!) via PayAI Free Facilitator
+// Matches settlement-verified PayAPI Market / x402scan / Coinbase Bazaar production format.
+
+export const BASE_USDC_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
+export const SOLANA_USDC_ASSET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+export const BASE_CAIP2 = "eip155:8453";
+export const SOLANA_CAIP2 = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+export const DEFAULT_PAYAI_SOLANA_FEE_PAYER = "CjNFTjvBhbJJd2B5ePPMHRLx1ELZpa8dwQgGL727eKww";
+
+let cachedSolanaFeePayer = null;
+let cachedAt = 0;
+
+export function toBase64Json(obj) {
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = "";
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+export function fromBase64Json(b64) {
+  const bin = atob(String(b64 || "").trim());
+  const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+async function getSolanaFeePayer(facilitatorUrl) {
+  if (cachedSolanaFeePayer && Date.now() - cachedAt < 600_000) return cachedSolanaFeePayer;
+  try {
+    const r = await fetch(`${facilitatorUrl}/supported`, { signal: AbortSignal.timeout(5000) });
+    if (r.ok) {
+      const j = await r.json();
+      const entry = (j.kinds || []).find(
+        k => (k.network === SOLANA_CAIP2 || k.network === "solana") && k.scheme === "exact" && k.extra?.feePayer
+      );
+      if (entry?.extra?.feePayer) {
+        cachedSolanaFeePayer = entry.extra.feePayer;
+        cachedAt = Date.now();
+        return cachedSolanaFeePayer;
+      }
+    }
+  } catch {}
+  return DEFAULT_PAYAI_SOLANA_FEE_PAYER;
+}
+
+export async function buildPaymentRequirements({ env, route, resourceUrl }) {
+  const facilitatorUrl = (env.FACILITATOR_URL || "https://facilitator.payai.network").replace(/\/$/, "");
+  const payToEvm = (env.PAY_TO_EVM || "").trim();
+  const payToSol = (env.PAY_TO_SOLANA || "").trim();
+  const acceptsV2 = [];
+  const acceptsV1 = [];
+
+  if (/^0x[a-fA-F0-9]{40}$/.test(payToEvm)) {
+    acceptsV2.push({
+      scheme: "exact",
+      network: BASE_CAIP2,
+      amount: String(route.priceAtomic),
+      asset: BASE_USDC_ASSET,
+      payTo: payToEvm,
+      maxTimeoutSeconds: 60,
+      extra: { name: "USD Coin", version: "2" },
+    });
+    acceptsV1.push({
+      scheme: "exact",
+      network: "base",
+      maxAmountRequired: String(route.priceAtomic),
+      resource: resourceUrl,
+      description: `${route.description} Payment settles only after a 2xx response; invalid inputs are never charged.`,
+      mimeType: "application/json",
+      payTo: payToEvm,
+      maxTimeoutSeconds: 60,
+      asset: BASE_USDC_ASSET,
+      extra: { name: "USD Coin", version: "2" },
+    });
+  }
+
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(payToSol)) {
+    const feePayer = await getSolanaFeePayer(facilitatorUrl);
+    acceptsV2.push({
+      scheme: "exact",
+      network: SOLANA_CAIP2,
+      amount: String(route.priceAtomic),
+      asset: SOLANA_USDC_ASSET,
+      payTo: payToSol,
+      maxTimeoutSeconds: 60,
+      extra: { feePayer },
+    });
+    acceptsV1.push({
+      scheme: "exact",
+      network: "solana",
+      maxAmountRequired: String(route.priceAtomic),
+      resource: resourceUrl,
+      description: `${route.description} Payment settles only after a 2xx response; invalid inputs are never charged.`,
+      mimeType: "application/json",
+      payTo: payToSol,
+      maxTimeoutSeconds: 60,
+      asset: SOLANA_USDC_ASSET,
+      extra: { feePayer },
+    });
+  }
+
+  return { facilitatorUrl, acceptsV2, acceptsV1 };
+}
+
+export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage = "PAYMENT-SIGNATURE header is required" }) {
+  // Header carries strict x402 v2 spec (read by @x402/fetch & PayAPI Market v2 clients)
+  const v2Payload = {
+    x402Version: 2,
+    error: errorMessage,
+    resource: {
+      url: resourceUrl,
+      serviceName: route.name,
+      description: `${route.description} Payment settles only after a 2xx response; invalid inputs are never charged.`,
+      mimeType: "application/json",
+      tags: route.tags || [],
+    },
+    accepts: acceptsV2,
+    extensions: {
+      bazaar: {
+        info: { input: route.bazaarInput, output: route.bazaarOutput },
+        schema: route.inputSchema,
+      },
+    },
+  };
+
+  // JSON body carries backwards-compatible x402 v1 spec (read by legacy x402-fetch v1 clients)
+  const v1Body = {
+    x402Version: 1,
+    error: errorMessage,
+    serviceName: route.name,
+    priceUsd: route.priceUsd,
+    accepts: acceptsV1,
+    extensions: v2Payload.extensions,
+  };
+
+  return new Response(JSON.stringify(v1Body, null, 2), {
+    status: 402,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "PAYMENT-REQUIRED": toBase64Json(v2Payload),
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE",
+    },
+  });
+}
+
+function findMatchingRequirement(paymentPayload, acceptsV2, acceptsV1, rawHeaderIsV1) {
+  const version = Number(paymentPayload?.x402Version || (rawHeaderIsV1 ? 1 : 2));
+  const net = paymentPayload?.accepted?.network || paymentPayload?.network || "";
+  if (version === 1) {
+    return { version: 1, req: acceptsV1.find(a => a.network === net) || acceptsV1[0] || null };
+  }
+  return { version: 2, req: acceptsV2.find(a => a.network === net) || acceptsV2[0] || null };
+}
+
+export async function verifyAndSettleX402({ request, env, route, resourceUrl, executeHandler }) {
+  const atSecret = (env.AGENTICTRADE_PROVIDER_SECRET || "").trim();
+  const providedAtKey = request.headers.get("x-agentictrade-key") || request.headers.get("x-provider-key") || "";
+  if (atSecret && providedAtKey && providedAtKey === atSecret) {
+    const data = await executeHandler();
+    return new Response(JSON.stringify({ ok: true, settlement: "provider_proxy", data }), {
+      status: 200,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
+    });
+  }
+
+  const { facilitatorUrl, acceptsV2, acceptsV1 } = await buildPaymentRequirements({ env, route, resourceUrl });
+  if (acceptsV2.length === 0) {
+    return new Response(JSON.stringify({ error: "Server payout wallet is not configured" }), {
+      status: 503,
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+    });
+  }
+
+  const sigV2 = request.headers.get("payment-signature");
+  const sigV1 = request.headers.get("x-payment");
+  const rawHeader = sigV2 || sigV1;
+  if (!rawHeader) {
+    return make402Response({ route, resourceUrl, acceptsV2, acceptsV1 });
+  }
+
+  let paymentPayload;
+  try {
+    paymentPayload = fromBase64Json(rawHeader);
+  } catch {
+    return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage: "Malformed base64 payment header" });
+  }
+
+  const { version, req: matchedReq } = findMatchingRequirement(paymentPayload, acceptsV2, acceptsV1, !sigV2 && Boolean(sigV1));
+  if (!matchedReq) {
+    return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage: "Unsupported payment network or scheme" });
+  }
+
+  // Step 1: Verify authorization via PayAI facilitator
+  let verifyJson;
+  try {
+    const vr = await fetch(`${facilitatorUrl}/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x402Version: version, paymentPayload, paymentRequirements: matchedReq }),
+      signal: AbortSignal.timeout(12000),
+    });
+    verifyJson = await vr.json().catch(() => ({ isValid: false, invalidReason: `HTTP ${vr.status}` }));
+  } catch (e) {
+    return new Response(JSON.stringify({ error: "Facilitator verification unavailable", detail: e.message }), {
+      status: 502,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
+    });
+  }
+
+  if (!verifyJson?.isValid) {
+    return make402Response({
+      route,
+      resourceUrl,
+      acceptsV2,
+      acceptsV1,
+      errorMessage: `Payment verification failed: ${verifyJson?.invalidReason || verifyJson?.invalidMessage || "invalid"}`,
+    });
+  }
+
+  // Step 2: Execute paid handler BEFORE settling (bad inputs never get charged!)
+  let data;
+  try {
+    data = await executeHandler();
+  } catch (e) {
+    return new Response(JSON.stringify({ ok: false, error: e.message || "Execution failed", charged: false }), {
+      status: 400,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
+    });
+  }
+
+  // Step 3: Settle verified USDC payment on-chain
+  let settleJson;
+  try {
+    const sr = await fetch(`${facilitatorUrl}/settle`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ x402Version: version, paymentPayload, paymentRequirements: matchedReq }),
+      signal: AbortSignal.timeout(25000),
+    });
+    settleJson = await sr.json().catch(() => ({ success: false, errorReason: `HTTP ${sr.status}` }));
+  } catch (e) {
+    return new Response(JSON.stringify({ error: "Facilitator settlement failed", detail: e.message }), {
+      status: 502,
+      headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
+    });
+  }
+
+  if (!settleJson?.success) {
+    return make402Response({
+      route,
+      resourceUrl,
+      acceptsV2,
+      acceptsV1,
+      errorMessage: `Payment settlement failed: ${settleJson?.errorReason || settleJson?.error || "settlement_failed"}`,
+    });
+  }
+
+  const receiptHeader = toBase64Json(settleJson);
+  return new Response(
+    JSON.stringify({ ok: true, data, payment: { network: matchedReq.network, transaction: settleJson.transaction || settleJson.txHash || null } }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "PAYMENT-RESPONSE": receiptHeader,
+        "X-PAYMENT-RESPONSE": receiptHeader,
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE",
+      },
+    }
+  );
+}

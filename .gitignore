@@ -1,0 +1,9 @@
+# NEVER commit private marketplace receipts, tokens, or local secrets!
+marketplace_receipts.json
+.dev.vars
+.env
+.env.*
+node_modules/
+.wrangler/
+*.log
+*.tmp

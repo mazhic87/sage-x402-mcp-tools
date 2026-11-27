@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.schema.json",
+  "name": "io.github.mazhic87/sage-x402-mcp-tools",
+  "description": "22 pay-per-call x402 APIs + native Streamable-HTTP MCP server on Base Mainnet USDC (Pre-Trade Honeypot/Rug Guard, Cross-DEX Arbitrage Radar, Tavily & Exa Search, NVIDIA 550B, Vision OCR, FLUX GPU, Whisper GPU).",
+  "version": "5.0.0",
+  "remotes": [
+    {
+      "transport_type": "streamable-http",
+      "url": "https://sage-x402-tools.sage-ibis.workers.dev/mcp"
+    }
+  ]
+}

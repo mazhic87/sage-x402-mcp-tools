@@ -1,0 +1,14 @@
+name = "sage-x402-tools"
+main = "src/index.mjs"
+compatibility_date = "2026-11-01"
+
+[vars]
+FACILITATOR_URL = "https://facilitator.payai.network"
+# Leave PAY_TO_SOLANA empty until Solana USDC ATA is initialized once on-chain (prevents PayAI settlement failure)
+PAY_TO_SOLANA = ""
+PAY_TO_EVM = "0x9552e7d327499a5cfcf3b250bab908da447a2666"
+SERVICE_NAME = "Sage Agent Utility Suite"
+SERVICE_VERSION = "5.0.0"
+
+[ai]
+binding = "AI"

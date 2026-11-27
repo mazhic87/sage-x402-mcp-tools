@@ -1,0 +1,15 @@
+{
+  "name": "sage-x402-utility-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Free-hosted Cloudflare Workers x402 paid utility API suite for AI agents (Base & Solana USDC via PayAI facilitator)",
+  "scripts": {
+    "test": "node test/selftest.mjs",
+    "start:local": "node local-server.mjs",
+    "deploy": "npx wrangler deploy"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
