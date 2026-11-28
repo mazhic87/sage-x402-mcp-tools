@@ -4,10 +4,9 @@
 import { BASE_USDC_ASSET, verifyAndSettleX402 } from "./x402.mjs";
 
 const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef";
-// Reject pre-launch historical txs (cutoff: 2026-11-28T07:00:00Z)
-const TOPUP_CUTOFF_UNIX = 1795849200;
-const MIN_TOPUP_MICROS = 100_000; // $0.10 USDC minimum top-up
-const MAX_TOPUP_MICROS = 100_000_000; // $100.00 USDC cap per single top-up
+export const TOPUP_CUTOFF_UNIX = 1795849200;
+export const MIN_TOPUP_MICROS = 100_000; // $0.10 USDC minimum top-up
+export const MAX_TOPUP_MICROS = 100_000_000; // $100.00 USDC cap per single top-up
 const MIN_CHAT_BALANCE_MICROS = 100; // $0.0001 minimum balance required to start a chat call
 
 // Per-Token Priced Models (inputMicrosPer1M & outputMicrosPer1M in 1e-6 USD per 1,000,000 tokens)
@@ -784,15 +783,36 @@ export async function lookupApiKey(env, rawKey) {
   if (!rawKey || !rawKey.startsWith("sk-sage-")) return null;
   const hash = await sha256Hex(rawKey);
   const row = await env.DB.prepare(
-    "SELECT id, name, key_prefix, balance_micros, used_micros, prompt_tokens_total, completion_tokens_total, request_count, enabled, created_at, last_used_at FROM api_keys WHERE key_hash = ?"
+    "SELECT id, name, key_prefix, balance_micros, used_micros, prompt_tokens_total, completion_tokens_total, request_count, enabled, created_at, last_used_at, user_id FROM api_keys WHERE key_hash = ?"
   )
     .bind(hash)
     .first();
-  return row || null;
+  if (!row) return null;
+  if (row.user_id) {
+    const u = await env.DB.prepare("SELECT id, username, balance_micros, used_micros FROM users WHERE id = ?")
+      .bind(row.user_id)
+      .first();
+    if (u) {
+      row.balance_micros = Number(u.balance_micros || 0);
+      row.user_username = u.username;
+    }
+  }
+  return row;
 }
 
-export async function reserveKeyBalance(env, keyId, holdMicros) {
+export async function reserveKeyBalance(env, keyOrId, holdMicros) {
   const hold = Math.max(1, Math.round(Number(holdMicros) || 0));
+  const userId = typeof keyOrId === "object" ? keyOrId?.user_id || null : null;
+  const keyId = typeof keyOrId === "object" ? keyOrId?.id : keyOrId;
+  if (userId) {
+    const res = await env.DB.prepare(
+      "UPDATE users SET balance_micros = balance_micros - ? WHERE id = ? AND balance_micros >= ?"
+    )
+      .bind(hold, userId, hold)
+      .run();
+    const changes = Number(res?.meta?.changes ?? (res?.success ? 1 : 0));
+    return changes > 0;
+  }
   const res = await env.DB.prepare(
     "UPDATE api_keys SET balance_micros = balance_micros - ? WHERE id = ? AND enabled = 1 AND balance_micros >= ?"
   )
@@ -802,9 +822,17 @@ export async function reserveKeyBalance(env, keyId, holdMicros) {
   return changes > 0;
 }
 
-export async function refundKeyHold(env, keyId, holdMicros) {
+export async function refundKeyHold(env, keyOrId, holdMicros) {
   const hold = Math.max(0, Math.round(Number(holdMicros) || 0));
   if (hold <= 0) return;
+  const userId = typeof keyOrId === "object" ? keyOrId?.user_id || null : null;
+  const keyId = typeof keyOrId === "object" ? keyOrId?.id : keyOrId;
+  if (userId) {
+    await env.DB.prepare("UPDATE users SET balance_micros = balance_micros + ? WHERE id = ?")
+      .bind(hold, userId)
+      .run();
+    return;
+  }
   await env.DB.prepare("UPDATE api_keys SET balance_micros = balance_micros + ? WHERE id = ?")
     .bind(hold, keyId)
     .run();
@@ -812,7 +840,7 @@ export async function refundKeyHold(env, keyId, holdMicros) {
 
 export async function settleReservedKeyAndLog(
   env,
-  { keyId, endpoint, model, holdMicros, actualMicros, promptTokens = 0, completionTokens = 0, latencyMs = 0, status = 200 }
+  { keyId, userId = null, endpoint, model, holdMicros, actualMicros, promptTokens = 0, completionTokens = 0, latencyMs = 0, status = 200 }
 ) {
   const now = new Date().toISOString();
   const p = Math.max(0, Math.round(Number(promptTokens) || 0));
@@ -821,7 +849,26 @@ export async function settleReservedKeyAndLog(
   const actual = Math.max(1, Math.round(Number(actualMicros) || 0));
   const refund = hold - actual;
 
-  if (refund >= 0) {
+  if (userId) {
+    if (refund >= 0) {
+      await env.DB.prepare(
+        "UPDATE users SET balance_micros = balance_micros + ?, used_micros = used_micros + ? WHERE id = ?"
+      )
+        .bind(refund, actual, userId)
+        .run();
+    } else {
+      await env.DB.prepare(
+        "UPDATE users SET balance_micros = MAX(0, balance_micros - ?), used_micros = used_micros + ? WHERE id = ?"
+      )
+        .bind(-refund, actual, userId)
+        .run();
+    }
+    await env.DB.prepare(
+      "UPDATE api_keys SET used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
+    )
+      .bind(actual, p, c, now, keyId)
+      .run();
+  } else if (refund >= 0) {
     await env.DB.prepare(
       "UPDATE api_keys SET balance_micros = balance_micros + ?, used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
     )
@@ -842,21 +889,36 @@ export async function settleReservedKeyAndLog(
     .bind(keyId, endpoint, model, p, c, p + c, actual, Math.round(latencyMs), status, now)
     .run();
 
-  const updated = await env.DB.prepare("SELECT balance_micros, used_micros FROM api_keys WHERE id = ?").bind(keyId).first();
+  const updated = userId
+    ? await env.DB.prepare("SELECT balance_micros, used_micros FROM users WHERE id = ?").bind(userId).first()
+    : await env.DB.prepare("SELECT balance_micros, used_micros FROM api_keys WHERE id = ?").bind(keyId).first();
   return updated || { balance_micros: 0, used_micros: actual };
 }
 
-export async function chargeKeyAndLog(env, { keyId, endpoint, model, promptTokens = 0, completionTokens = 0, costMicros, latencyMs = 0, status = 200 }) {
+export async function chargeKeyAndLog(env, { keyId, userId = null, endpoint, model, promptTokens = 0, completionTokens = 0, costMicros, latencyMs = 0, status = 200 }) {
   const now = new Date().toISOString();
   const p = Math.max(0, Math.round(Number(promptTokens) || 0));
   const c = Math.max(0, Math.round(Number(completionTokens) || 0));
   const cost = Math.max(0, Math.round(Number(costMicros) || 0));
 
-  await env.DB.prepare(
-    "UPDATE api_keys SET balance_micros = MAX(0, balance_micros - ?), used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
-  )
-    .bind(cost, cost, p, c, now, keyId)
-    .run();
+  if (userId) {
+    await env.DB.prepare(
+      "UPDATE users SET balance_micros = MAX(0, balance_micros - ?), used_micros = used_micros + ? WHERE id = ?"
+    )
+      .bind(cost, cost, userId)
+      .run();
+    await env.DB.prepare(
+      "UPDATE api_keys SET used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
+    )
+      .bind(cost, p, c, now, keyId)
+      .run();
+  } else {
+    await env.DB.prepare(
+      "UPDATE api_keys SET balance_micros = MAX(0, balance_micros - ?), used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
+    )
+      .bind(cost, cost, p, c, now, keyId)
+      .run();
+  }
 
   await env.DB.prepare(
     "INSERT INTO usage_logs (key_id, endpoint, model, prompt_tokens, completion_tokens, total_tokens, cost_micros, latency_ms, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
@@ -864,7 +926,9 @@ export async function chargeKeyAndLog(env, { keyId, endpoint, model, promptToken
     .bind(keyId, endpoint, model, p, c, p + c, cost, Math.round(latencyMs), status, now)
     .run();
 
-  const updated = await env.DB.prepare("SELECT balance_micros, used_micros FROM api_keys WHERE id = ?").bind(keyId).first();
+  const updated = userId
+    ? await env.DB.prepare("SELECT balance_micros, used_micros FROM users WHERE id = ?").bind(userId).first()
+    : await env.DB.prepare("SELECT balance_micros, used_micros FROM api_keys WHERE id = ?").bind(keyId).first();
   return updated || { balance_micros: 0, used_micros: cost };
 }
 
@@ -1119,6 +1183,21 @@ async function handleTopupTx({ request, env, keyRow }) {
     return openaiErr("This Base transaction hash has already been credited", "invalid_request_error", "tx_already_credited", 409);
   }
 
+  if (keyRow.user_id) {
+    await env.DB.prepare("UPDATE users SET balance_micros = balance_micros + ? WHERE id = ?")
+      .bind(deposit.amountMicros, keyRow.user_id)
+      .run();
+    const updated = await env.DB.prepare("SELECT balance_micros FROM users WHERE id = ?").bind(keyRow.user_id).first();
+    return keyJson({
+      ok: true,
+      credited_usd: microsToUsdStr(deposit.amountMicros),
+      credited_micros: deposit.amountMicros,
+      new_balance_usd: microsToUsdStr(updated?.balance_micros ?? keyRow.balance_micros + deposit.amountMicros),
+      tx_hash: deposit.txHash,
+      from_address: deposit.fromAddress,
+    });
+  }
+
   await env.DB.prepare("UPDATE api_keys SET balance_micros = balance_micros + ? WHERE id = ?")
     .bind(deposit.amountMicros, keyRow.id)
     .run();
@@ -1182,6 +1261,21 @@ async function handleTopupX402({ request, env, keyRow, origin }) {
   )
     .bind(txId, keyRow.id, null, amountMicros, now)
     .run();
+
+  if (keyRow.user_id) {
+    await env.DB.prepare("UPDATE users SET balance_micros = balance_micros + ? WHERE id = ?")
+      .bind(amountMicros, keyRow.user_id)
+      .run();
+    const updated = await env.DB.prepare("SELECT balance_micros FROM users WHERE id = ?").bind(keyRow.user_id).first();
+    return keyJson({
+      ok: true,
+      credited_usd: microsToUsdStr(amountMicros),
+      credited_micros: amountMicros,
+      new_balance_usd: microsToUsdStr(updated?.balance_micros ?? keyRow.balance_micros + amountMicros),
+      transaction: txId,
+      network: settledJson?.payment?.network || "eip155:8453",
+    });
+  }
 
   await env.DB.prepare("UPDATE api_keys SET balance_micros = balance_micros + ? WHERE id = ?")
     .bind(amountMicros, keyRow.id)
@@ -1554,7 +1648,7 @@ export async function handleChatCompletions({ request, env }) {
       computeTokenCostMicros(modelCfg, worstInputTokens, effectiveMaxTokens)
     );
 
-    const reserved = await reserveKeyBalance(env, keyRow.id, holdMicros);
+    const reserved = await reserveKeyBalance(env, keyRow, holdMicros);
     if (!reserved) {
       return openaiErr(
         `Insufficient available balance for ${modelCfg.id} (concurrent request hold active). Top up Base USDC or retry once in-flight requests finish.`,
@@ -1571,7 +1665,7 @@ export async function handleChatCompletions({ request, env }) {
     result = await runTokenModelInference(modelCfg, messages, { ...body, max_tokens: effectiveMaxTokens }, env);
   } catch (e) {
     if (isPaidRelay && holdMicros > 0) {
-      await refundKeyHold(env, keyRow.id, holdMicros).catch(() => {});
+      await refundKeyHold(env, keyRow, holdMicros).catch(() => {});
     }
     return openaiErr(e.message || "Model inference failed (uncharged)", "api_error", "upstream_error", 502);
   }
@@ -1581,6 +1675,7 @@ export async function handleChatCompletions({ request, env }) {
   const updated = isPaidRelay
     ? await settleReservedKeyAndLog(env, {
         keyId: keyRow.id,
+        userId: keyRow.user_id || null,
         endpoint: "/v1/chat/completions",
         model: modelCfg.id,
         holdMicros,
@@ -1592,6 +1687,7 @@ export async function handleChatCompletions({ request, env }) {
       })
     : await chargeKeyAndLog(env, {
         keyId: keyRow.id,
+        userId: keyRow.user_id || null,
         endpoint: "/v1/chat/completions",
         model: modelCfg.id,
         promptTokens: result.promptTokens,
@@ -1756,6 +1852,7 @@ export async function executePaidRouteWithApiKey({ request, env, route, executeH
 
   const updated = await chargeKeyAndLog(env, {
     keyId: keyRow.id,
+    userId: keyRow.user_id || null,
     endpoint: route.path,
     model: route.path,
     promptTokens: 0,

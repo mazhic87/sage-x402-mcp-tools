@@ -32,6 +32,14 @@ import {
   executePaidRouteWithApiKey,
   extractBearerKey,
 } from "./keys.mjs";
+import {
+  handleAuthRoutes,
+  handleTopupSolana,
+  handleRedeemCode,
+  handleAdminRoutes,
+  handleAnthropicMessages,
+  handleAnthropicCountTokens,
+} from "./account.mjs";
 
 export function getActiveRoutes(env = {}) {
   return { ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
@@ -350,22 +358,24 @@ function buildLlmsTxt(origin, env, activeRoutes) {
 }
 
 export default {
-  async fetch(request, env = {}) {
+  async fetch(request, env = {}, ctx = null) {
     if (request.method === "OPTIONS") {
       return new Response(null, {
         status: 204,
         headers: {
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, PAYMENT-SIGNATURE, X-PAYMENT, X-AgenticTrade-Key, X-Provider-Key",
-          "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, X-Session-Token, X-Admin-Secret, anthropic-version, anthropic-beta, PAYMENT-SIGNATURE, X-PAYMENT, X-AgenticTrade-Key, X-Provider-Key",
+          "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE, X-Sage-Cost-USD, X-Sage-Balance-USD",
         },
       });
     }
 
     const url = new URL(request.url);
     const origin = url.origin;
-    const path = url.pathname.replace(/\/+$/, "") || "/";
+    // Normalize accidental /v1/v1/... double prefix sent by some OpenAI/Anthropic clients
+    const rawPath = url.pathname.replace(/\/+$/, "") || "/";
+    const path = rawPath.startsWith("/v1/v1/") ? rawPath.slice(3) : rawPath;
     const activeRoutes = getActiveRoutes(env);
 
     if (path === "/health") {
@@ -531,12 +541,56 @@ export default {
       return jsonRes(buildOpenApi(origin, env, activeRoutes));
     }
 
+    if (path === "/v1" && request.method === "GET") {
+      return jsonRes({
+        ok: true,
+        service: env.SERVICE_NAME || "Sage AI Frontier Gateway",
+        version: env.SERVICE_VERSION || "5.3.0",
+        web_console: `${origin}/`,
+        openai_base_url: `${origin}/v1`,
+        anthropic_base_url: origin,
+        endpoints: {
+          models: `${origin}/v1/models`,
+          chat_completions: `${origin}/v1/chat/completions`,
+          anthropic_messages: `${origin}/v1/messages`,
+          auth_register: `${origin}/v1/auth/register`,
+          auth_login: `${origin}/v1/auth/login`,
+          topup_solana: `${origin}/v1/keys/topup-solana`,
+          redeem_code: `${origin}/v1/keys/redeem`,
+        },
+      });
+    }
+
     if (path === "/v1/models" && request.method === "GET") {
       return handleListModels(env);
     }
 
     if (path === "/v1/chat/completions" && request.method === "POST") {
       return handleChatCompletions({ request, env });
+    }
+
+    if (path === "/v1/messages" && request.method === "POST") {
+      return handleAnthropicMessages({ request, env, ctx });
+    }
+
+    if (path === "/v1/messages/count_tokens" && request.method === "POST") {
+      return handleAnthropicCountTokens({ request, env });
+    }
+
+    if (path.startsWith("/v1/auth/")) {
+      return handleAuthRoutes({ request, env, path, origin });
+    }
+
+    if (path.startsWith("/v1/admin/")) {
+      return handleAdminRoutes({ request, env, path });
+    }
+
+    if (path === "/v1/keys/topup-solana") {
+      return handleTopupSolana({ request, env });
+    }
+
+    if (path === "/v1/keys/redeem") {
+      return handleRedeemCode({ request, env });
     }
 
     if (path.startsWith("/v1/keys/")) {
