@@ -670,15 +670,15 @@ export function getEnabledPremiumRoutes(env = {}) {
       samplePath: "/v1/llm/claude-sonnet/sample",
       name: "Claude Sonnet 5.5 Frontier LLM (Zero-Injection x402)",
       description: "Pay-per-call Anthropic Claude Sonnet 5.5 (pure zero-injection passthrough) with no Anthropic account or credit card required. Up to 10,000 input chars & 1,000 output tokens in Base USDC.",
-      priceUsd: "0.055",
-      priceAtomic: 55000,
+      priceUsd: "0.015",
+      priceAtomic: 15000,
       category: "intelligence",
       tags: ["claude", "claude-sonnet-5-5", "anthropic", "llm", "frontier-ai", "coding", "x402"],
       bazaarInput: { prompt: "Write a concise TypeScript helper to retry fetch with exponential backoff.", max_tokens: 600 },
       bazaarOutput: { provider: "sage-frontier", model: "claude-sonnet-5-5", content: "..." },
       inputSchema: { type: "object", properties: { prompt: { type: "string" }, system: { type: "string" }, messages: { type: "array" }, max_tokens: { type: "integer", minimum: 32, maximum: 1000, default: 700 }, temperature: { type: "number" } } },
       handler: runHhapiClaudeSonnet,
-      sample: { ok: true, sample: true, note: "Preview of /v1/llm/claude-sonnet ($0.055 USDC via x402)", data: { provider: "sage-frontier", model: "claude-sonnet-5-5", content: "export async function retryFetch(...) { ... }", caps_applied: { max_input_chars: 10000, max_output_tokens: 700 } } },
+      sample: { ok: true, sample: true, note: "Preview of /v1/llm/claude-sonnet ($0.015 USDC via x402)", data: { provider: "sage-frontier", model: "claude-sonnet-5-5", content: "export async function retryFetch(...) { ... }", caps_applied: { max_input_chars: 10000, max_output_tokens: 700 } } },
     };
   }
   if ((env.HHAPI_KEY_GPT_VALUE || "").trim()) {
@@ -687,15 +687,15 @@ export function getEnabledPremiumRoutes(env = {}) {
       samplePath: "/v1/llm/gpt-frontier/sample",
       name: "OpenAI GPT-6.2 Astra Frontier LLM (Full-IQ x402)",
       description: "Pay-per-call OpenAI GPT-6.2 Astra full-IQ reasoning with zero OpenAI account or credit card required. Up to 12,000 input chars & 1,500 output tokens per Base USDC call.",
-      priceUsd: "0.020",
-      priceAtomic: 20000,
+      priceUsd: "0.005",
+      priceAtomic: 5000,
       category: "intelligence",
       tags: ["openai", "gpt-6", "gpt-6.2-astra", "llm", "frontier-ai", "reasoning", "x402"],
       bazaarInput: { prompt: "Audit this REST pagination strategy for edge cases under concurrent writes.", max_tokens: 700 },
       bazaarOutput: { provider: "sage-frontier", model: "gpt-6.2-astra", content: "..." },
       inputSchema: { type: "object", properties: { prompt: { type: "string" }, system: { type: "string" }, messages: { type: "array" }, max_tokens: { type: "integer", minimum: 32, maximum: 1500, default: 900 }, temperature: { type: "number" } } },
       handler: runHhapiGptFrontier,
-      sample: { ok: true, sample: true, note: "Preview of /v1/llm/gpt-frontier ($0.020 USDC via x402)", data: { provider: "sage-frontier", model: "gpt-6.2-astra", content: "Use keyset/cursor pagination ordered by (created_at, id)...", caps_applied: { max_input_chars: 12000, max_output_tokens: 900 } } },
+      sample: { ok: true, sample: true, note: "Preview of /v1/llm/gpt-frontier ($0.005 USDC via x402)", data: { provider: "sage-frontier", model: "gpt-6.2-astra", content: "Use keyset/cursor pagination ordered by (created_at, id)...", caps_applied: { max_input_chars: 12000, max_output_tokens: 900 } } },
     };
   }
   if ((env.HHAPI_KEY_GEMINI || "").trim()) {
@@ -704,15 +704,15 @@ export function getEnabledPremiumRoutes(env = {}) {
       samplePath: "/v1/llm/gemini-frontier/sample",
       name: "Google Gemini 4 Argon Frontier LLM (x402)",
       description: "Pay-per-call Google Gemini 4 Argon frontier reasoning with zero Google Cloud account required. Up to 12,000 input chars & 1,500 output tokens per Base USDC call.",
-      priceUsd: "0.020",
-      priceAtomic: 20000,
+      priceUsd: "0.005",
+      priceAtomic: 5000,
       category: "intelligence",
       tags: ["google", "gemini", "gemini-4-argon", "llm", "frontier-ai", "multimodal", "x402"],
       bazaarInput: { prompt: "Compare optimistic vs pessimistic locking for high-throughput balance ledgers.", max_tokens: 700 },
       bazaarOutput: { provider: "sage-frontier", model: "gemini-4-argon", content: "..." },
       inputSchema: { type: "object", properties: { prompt: { type: "string" }, system: { type: "string" }, messages: { type: "array" }, max_tokens: { type: "integer", minimum: 32, maximum: 1500, default: 900 }, temperature: { type: "number" } } },
       handler: runHhapiGeminiFrontier,
-      sample: { ok: true, sample: true, note: "Preview of /v1/llm/gemini-frontier ($0.020 USDC via x402)", data: { provider: "sage-frontier", model: "gemini-4-argon", content: "Use atomic conditional SQL updates (UPDATE ... WHERE balance >= hold)...", caps_applied: { max_input_chars: 12000, max_output_tokens: 900 } } },
+      sample: { ok: true, sample: true, note: "Preview of /v1/llm/gemini-frontier ($0.005 USDC via x402)", data: { provider: "sage-frontier", model: "gemini-4-argon", content: "Use atomic conditional SQL updates (UPDATE ... WHERE balance >= hold)...", caps_applied: { max_input_chars: 12000, max_output_tokens: 900 } } },
     };
   }
   if ((env.FAL_KEY || "").trim()) Object.assign(out, PREMIUM_ROUTE_DEFS.fal);

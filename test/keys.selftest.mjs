@@ -382,7 +382,7 @@ async function main() {
     // 10d. Concurrent burst race attack on tight balance -> NEVER overdrafts!
     forceUpstreamFail = false;
     upstreamDelayMs = 25;
-    db._apiKeys.get(created.id).balance_micros = 23_000; // $0.023 -> fits 1 full hold (~22,063 micros), leaves <$0.0019 min hold for any 2nd request
+    db._apiKeys.get(created.id).balance_micros = 4_600; // $0.0046 -> fits 1 full hold (~4,468 micros), leaves <$0.00038 min hold for any 2nd request
     const burst = await Promise.all(
       Array.from({ length: 5 }, () =>
         worker.fetch(
