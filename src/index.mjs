@@ -25,6 +25,13 @@ import { getEnabledPremiumRoutes } from "./premium.mjs";
 import { ALPHA_ROUTES } from "./alpha.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLandingHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
+import {
+  handleListModels,
+  handleKeyRoutes,
+  handleChatCompletions,
+  executePaidRouteWithApiKey,
+  extractBearerKey,
+} from "./keys.mjs";
 
 export function getActiveRoutes(env = {}) {
   return { ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
@@ -350,7 +357,7 @@ export default {
         headers: {
           "Access-Control-Allow-Origin": "*",
           "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, PAYMENT-SIGNATURE, X-PAYMENT, X-AgenticTrade-Key, X-Provider-Key",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, X-API-Key, PAYMENT-SIGNATURE, X-PAYMENT, X-AgenticTrade-Key, X-Provider-Key",
           "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, X-PAYMENT-RESPONSE",
         },
       });
@@ -517,6 +524,18 @@ export default {
       return jsonRes(buildOpenApi(origin, env, activeRoutes));
     }
 
+    if (path === "/v1/models" && request.method === "GET") {
+      return handleListModels(env);
+    }
+
+    if (path === "/v1/chat/completions" && request.method === "POST") {
+      return handleChatCompletions({ request, env });
+    }
+
+    if (path.startsWith("/v1/keys/")) {
+      return handleKeyRoutes({ request, env, path, origin });
+    }
+
     for (const r of Object.values(activeRoutes)) {
       if (path === r.samplePath && request.method === "GET") {
         return jsonRes(r.sample);
@@ -525,6 +544,14 @@ export default {
 
     const route = activeRoutes[path];
     if (route && (request.method === "POST" || request.method === "GET" || request.method === "HEAD")) {
+      if (request.method !== "HEAD" && extractBearerKey(request) && !request.headers.get("payment-signature") && !request.headers.get("x-payment")) {
+        return executePaidRouteWithApiKey({
+          request,
+          env,
+          route,
+          executeHandler: async () => await route.handler(await parseInput(request, url), env),
+        });
+      }
       return verifyAndSettleX402({
         request,
         env,
