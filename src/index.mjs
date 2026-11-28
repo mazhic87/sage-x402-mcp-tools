@@ -24,6 +24,7 @@ import {
 import { getEnabledPremiumRoutes } from "./premium.mjs";
 import { ALPHA_ROUTES } from "./alpha.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
+import { renderLandingHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
 
 export function getActiveRoutes(env = {}) {
   return { ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
@@ -408,11 +409,43 @@ export default {
       return handleMcpRequest({ request, origin, env, activeRoutes });
     }
 
+    if (path === "/robots.txt") {
+      return new Response(buildRobotsTxt(origin), {
+        status: 200,
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
+    if (path === "/sitemap.xml") {
+      return new Response(buildSitemapXml(origin, activeRoutes), {
+        status: 200,
+        headers: {
+          "Content-Type": "application/xml; charset=utf-8",
+          "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
     if (path === "/") {
       const networks = getEnabledNetworks(env);
+      const accept = request.headers.get("accept") || "";
+      const wantJson = url.searchParams.get("format") === "json";
+      if (!wantJson && accept.includes("text/html") && request.method === "GET") {
+        return new Response(renderLandingHtml(origin, env, activeRoutes, networks), {
+          status: 200,
+          headers: {
+            "Content-Type": "text/html; charset=utf-8",
+            "Vary": "Accept",
+            "Cache-Control": "public, max-age=300",
+          },
+        });
+      }
       return jsonRes({
         name: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
-        version: env.SERVICE_VERSION || "4.1.0",
+        version: env.SERVICE_VERSION || "5.0.0",
         protocol: "x402 (v2 header + v1 body)",
         ai_enabled: Boolean(env.AI),
         facilitator: env.FACILITATOR_URL || "https://facilitator.payai.network",
@@ -433,7 +466,7 @@ export default {
           category: r.category,
           description: r.description,
         })),
-      });
+      }, 200, { "Vary": "Accept" });
     }
 
     if (path === "/.well-known/402index-verify.txt") {
