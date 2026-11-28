@@ -74,7 +74,7 @@ export function renderLandingHtml(origin, env, activeRoutes, networks) {
     offers: { "@type": "AggregateOffer", priceCurrency: "USD", lowPrice: "0.002", highPrice: "0.050", offerCount: count },
   }).replace(/</g, "\\u003c");
 
-  return `<!DOCTYPE html>
+  return String.raw`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
@@ -468,7 +468,6 @@ export function renderLandingHtml(origin, env, activeRoutes, networks) {
         ],
         tryChatBtn: "聊天试看",
         tryApiBtn: "API 调试",
-        payRealBtn: "⚡ 付 ${price} USDC 查此刻实时数据 (0 Gas)",
         viewRaw: "展开开发者原始 JSON",
         sampleBadge: "免费示例预览（$0）",
         liveBadge: "链上实时结果（已结算 Base USDC）",
@@ -518,7 +517,6 @@ export function renderLandingHtml(origin, env, activeRoutes, networks) {
         ],
         tryChatBtn: "Try in Chat",
         tryApiBtn: "API Test",
-        payRealBtn: "⚡ Pay $${price} USDC for Live Result (0 Gas)",
         viewRaw: "Show raw developer JSON",
         sampleBadge: "Free Sample Preview ($0)",
         liveBadge: "Live Real-Time Result (Settled Base USDC)",
