@@ -434,7 +434,8 @@ export default {
       const accept = request.headers.get("accept") || "";
       const wantJson = url.searchParams.get("format") === "json";
       if (!wantJson && accept.includes("text/html") && request.method === "GET") {
-        return new Response(renderLandingHtml(origin, env, activeRoutes, networks), {
+        const html = await renderLandingHtml(origin, env, activeRoutes, networks);
+        return new Response(html, {
           status: 200,
           headers: {
             "Content-Type": "text/html; charset=utf-8",
