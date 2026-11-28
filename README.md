@@ -33,6 +33,21 @@ Zero API keys. Zero accounts. Zero monthly subscriptions. Instant **Base Mainnet
 - Calling any paid tool without an `x402` payment proof safely returns an unpaid **x402 v2 quote challenge** and **never charges**.
 - Invalid inputs return HTTP `400` and are **never charged**.
 
+### Zero-Install CLI, Bot SDK & AI Agent Skill (`x402-rug-guard`)
+
+Try the companion zero-dependency CLI & drop-in trading-bot guard ([`mazhic87/x402-rug-guard`](https://github.com/mazhic87/x402-rug-guard)):
+
+```bash
+# List all 22 live endpoints & Base USDC prices (free)
+npx -y github:mazhic87/x402-rug-guard catalog
+
+# Preview pre-trade honeypot & rug guard (free HTTP 200 sample)
+npx -y github:mazhic87/x402-rug-guard audit 0x940181a94a35a4569e4529a3cdfb74e38fd98631 --chain base --sample
+
+# Install SKILL.md into OpenClaw / Claude Code / Codex / Antigravity
+npx skills add mazhic87/x402-rug-guard
+```
+
 ### Direct HTTP / Trading Bot Quickstart (Pre-Trade Honeypot & Rug Guard — `$0.015` USDC)
 
 ```bash
@@ -59,7 +74,7 @@ const res = await fetchWithPayment(
   }
 );
 const audit = await res.json();
-// -> { decision: "ALLOW" | "CAUTION" | "BLOCK", risk_score_0_100, taxes, security, liquidity }
+// -> { decision: "SAFE_TO_TRADE" | "CAUTION" | "BLOCK_TRADE", risk_score_0_100, taxes, security, liquidity }
 ```
 
 ---
