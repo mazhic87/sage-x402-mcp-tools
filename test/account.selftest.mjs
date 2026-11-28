@@ -247,6 +247,8 @@ async function main() {
     ADMIN_SECRET: "test-admin-secret-999",
     EMAIL_WEBHOOK_URL: "https://script.google.com/macros/s/test-mock/exec",
     EMAIL_WEBHOOK_SECRET: "test-mail-secret-123",
+    TURNSTILE_SECRET: "test-turnstile-secret",
+    TURNSTILE_HOSTNAMES: "mazhic87.github.io,sage-x402-tools.sage-ibis.workers.dev",
     PAY_TO_EVM: "0x9552e7d327499a5cfcf3b250bab908da447a2666",
     PAY_TO_SOLANA: "GswD6zmVCTcjLVkgCzCTP9JgehARqhBfMQbTcdzLShet",
     HHAPI_KEY_CCMAX: "test-ccmax-secret",
@@ -254,20 +256,33 @@ async function main() {
   };
   const base = "https://sage-x402-tools.sage-ibis.workers.dev";
 
-  // Capture emails sent via webhook during test
+  // Capture emails sent via webhook & mock Cloudflare Turnstile siteverify
   const sentEmails = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = async (url, init = {}) => {
-    if (String(url).startsWith("https://script.google.com/macros/s/test-mock/exec")) {
+    const u = String(url);
+    if (u.startsWith("https://script.google.com/macros/s/test-mock/exec")) {
       const payload = JSON.parse(init.body || "{}");
       assert.equal(payload.secret, env.EMAIL_WEBHOOK_SECRET);
       sentEmails.push(payload);
       return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
+    if (u === "https://challenges.cloudflare.com/turnstile/v0/siteverify") {
+      const params = new URLSearchParams(String(init.body || ""));
+      assert.equal(params.get("secret"), env.TURNSTILE_SECRET);
+      const tok = params.get("response");
+      if (tok === "valid-turnstile-token") {
+        return new Response(JSON.stringify({ success: true, action: "signup", hostname: "mazhic87.github.io" }), { status: 200 });
+      }
+      if (tok === "wrong-host-token") {
+        return new Response(JSON.stringify({ success: true, action: "signup", hostname: "evil.example.com" }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ success: false, "error-codes": ["invalid-input-response"] }), { status: 200 });
+    }
     return realFetch(url, init);
   };
 
-  // 1a. Reject SQLi / invalid email & missing code
+  // 1a. Reject SQLi / invalid email, short password (<8), missing code, missing/bad Turnstile
   const sqliR = await worker.fetch(new Request(`${base}/v1/auth/send-code`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -275,12 +290,12 @@ async function main() {
   }), env);
   assert.equal(sqliR.status, 400);
 
-  const noCodeR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
+  const shortPwR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
+    body: JSON.stringify({ username: "alice_dev", email: "alice@example.com", code: "123456", password: "short" }),
   }), env);
-  assert.equal(noCodeR.status, 400);
+  assert.equal(shortPwR.status, 400);
 
   // 1b. Send 6-digit email verification code + verify 60s cooldown (429)
   const send1 = await worker.fetch(new Request(`${base}/v1/auth/send-code`, {
@@ -303,48 +318,71 @@ async function main() {
   }), env);
   assert.equal(cooldownR.status, 429);
 
+  // Missing or wrong-host Turnstile rejected 403 WITHOUT consuming OTP!
+  const noTsR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "alice_dev", email: "alice@example.com", code: otp1, password: "Password123!" }),
+  }), env);
+  assert.equal(noTsR.status, 403);
+
+  const badHostTsR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "alice_dev", email: "alice@example.com", code: otp1, password: "Password123!", "cf-turnstile-response": "wrong-host-token" }),
+  }), env);
+  assert.equal(badHostTsR.status, 403);
+
   // Wrong OTP increments attempts
   const badOtpR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.com", code: otp1 === "000000" ? "111111" : "000000", password: "password123" }),
+    body: JSON.stringify({ username: "alice_dev", email: "alice@example.com", code: otp1 === "000000" ? "111111" : "000000", password: "Password123!", "cf-turnstile-response": "valid-turnstile-token" }),
   }), env);
   assert.equal(badOtpR.status, 400);
   assert.equal(db._emailVerifs[0].attempts, 1);
 
-  // 1c. Register with valid email OTP -> 201 + default key + verified flag
+  // 1c. Register with custom username + valid email OTP + valid Turnstile -> 201!
   const regR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.com", code: otp1, password: "password123" }),
+    body: JSON.stringify({ username: "Alice_Dev", email: "alice@example.com", code: otp1, password: "Password123!", "cf-turnstile-response": "valid-turnstile-token" }),
   }), env);
   assert.equal(regR.status, 201);
   const reg = await regR.json();
   assert.ok(reg.session_token.startsWith("sgs_"));
   assert.ok(reg.default_key.api_key.startsWith("sk-sage-"));
+  assert.equal(reg.user.username, "alice_dev");
   assert.equal(reg.user.email, "alice@example.com");
   assert.equal(reg.user.email_verified, true);
 
-  // Duplicate register rejected 409
+  // Duplicate username rejected 409
   const dupR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "Alice@Example.com", code: otp1, password: "password123" }),
+    body: JSON.stringify({ username: "alice_dev", email: "other@example.com", code: otp1, password: "Password123!", "cf-turnstile-response": "valid-turnstile-token" }),
   }), env);
   assert.equal(dupR.status, 409);
 
-  // Wrong password rejected 401; right password 200
+  // Login works with BOTH username AND email!
   const badLog = await worker.fetch(new Request(`${base}/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.com", password: "wrong" }),
+    body: JSON.stringify({ username: "alice_dev", password: "wrong" }),
   }), env);
   assert.equal(badLog.status, 401);
+
+  const okLogByUser = await worker.fetch(new Request(`${base}/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username: "alice_dev", password: "Password123!" }),
+  }), env);
+  assert.equal(okLogByUser.status, 200);
 
   const okLog = await worker.fetch(new Request(`${base}/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
+    body: JSON.stringify({ email: "alice@example.com", password: "Password123!" }),
   }), env);
   assert.equal(okLog.status, 200);
   const login = await okLog.json();
@@ -366,11 +404,10 @@ async function main() {
   }), env);
   assert.equal(resetR.status, 200);
   const resetJ = await resetR.json();
-  // Old password rejected, new password works, new session works
   const oldPwLog = await worker.fetch(new Request(`${base}/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
+    body: JSON.stringify({ email: "alice@example.com", password: "Password123!" }),
   }), env);
   assert.equal(oldPwLog.status, 401);
   login.session_token = resetJ.session_token;

@@ -32,11 +32,68 @@ const OTP_MAX_ATTEMPTS = 5;
 const OTP_EMAIL_HOURLY_LIMIT = 5;
 const OTP_IP_HOURLY_LIMIT = 15;
 const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+const USERNAME_RE = /^[a-z0-9._\u4e00-\u9fa5-]{3,32}$/i;
 
 function normalizeEmail(raw) {
   const e = String(raw || "").trim().toLowerCase();
   if (!e || e.length > 120 || !EMAIL_RE.test(e)) return null;
   return e;
+}
+
+function normalizeUsername(raw) {
+  const u = String(raw || "").trim().toLowerCase();
+  if (!u || !USERNAME_RE.test(u)) return null;
+  return u;
+}
+
+export async function verifyTurnstileToken(env, request, token, expectedAction = "signup") {
+  if (!env?.TURNSTILE_SECRET) return { ok: true, skipped: true };
+  const expectedHostnames = new Set(
+    String(env.TURNSTILE_HOSTNAMES || "")
+      .split(",")
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean)
+  );
+  if (typeof token !== "string" || token.length === 0 || token.length > 2048 || expectedHostnames.size === 0) {
+    return {
+      ok: false,
+      status: 403,
+      code: "turnstile_required",
+      message: "Please complete the Cloudflare human verification check.",
+    };
+  }
+  let result;
+  try {
+    const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      signal: AbortSignal.timeout(10_000),
+      body: new URLSearchParams({
+        secret: env.TURNSTILE_SECRET,
+        response: token,
+        remoteip: getClientIp(request),
+      }),
+    });
+    if (!r.ok) throw new Error(`siteverify HTTP ${r.status}`);
+    result = await r.json();
+  } catch {
+    return {
+      ok: false,
+      status: 403,
+      code: "turnstile_failed",
+      message: "Human verification failed. Please refresh the Cloudflare check and try again.",
+    };
+  }
+  const host = String(result?.hostname || "").toLowerCase();
+  if (!result?.success || result?.action !== expectedAction || !expectedHostnames.has(host)) {
+    return {
+      ok: false,
+      status: 403,
+      code: "turnstile_failed",
+      message: "Human verification expired or invalid. Please complete the Cloudflare check again.",
+    };
+  }
+  return { ok: true, hostname: host };
 }
 
 function getClientIp(request) {
@@ -477,25 +534,50 @@ export async function handleAuthRoutes({ request, env, path, origin }) {
     });
   }
 
-  // POST /v1/auth/register { email, code, password }
+  // POST /v1/auth/register { username?, email, code, password, cf_turnstile_response }
   if (path === "/v1/auth/register" && request.method === "POST") {
     let body = {};
     try { body = await request.json(); } catch {}
     const email = normalizeEmail(body?.email || body?.username);
+    const rawUser = body?.username ? String(body.username).trim() : "";
+    const username = rawUser && rawUser.toLowerCase() !== email
+      ? normalizeUsername(rawUser)
+      : email;
     const password = String(body?.password || "");
     const code = String(body?.code || "").trim();
+    const turnstileToken = String(
+      body?.["cf-turnstile-response"] || body?.cf_turnstile_response || body?.turnstile_token || ""
+    ).trim();
+
     if (!email) {
       return apiErr("Please provide a valid email address.", "invalid_request_error", "invalid_email", 400);
     }
-    if (password.length < 6 || password.length > 128) {
-      return apiErr("Password must be 6-128 characters", "invalid_request_error", "invalid_password", 400);
+    if (!username) {
+      return apiErr("Username must be 3-32 chars (letters, numbers, ., _, -, or CJK).", "invalid_request_error", "invalid_username", 400);
+    }
+    if (password.length < 8 || password.length > 128) {
+      return apiErr("Password must be 8-128 characters.", "invalid_request_error", "invalid_password", 400);
+    }
+    if (!/^\d{6}$/.test(code)) {
+      return apiErr("Enter the 6-digit verification code sent to your email.", "invalid_request_error", "invalid_code_format", 400);
     }
 
-    const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ? OR username = ?")
+    const existingUser = await env.DB.prepare("SELECT id FROM users WHERE username = ?")
+      .bind(username)
+      .first();
+    if (existingUser) {
+      return apiErr("Username is already taken. Please choose another one.", "invalid_request_error", "username_taken", 409);
+    }
+    const existingEmail = await env.DB.prepare("SELECT id FROM users WHERE email = ? OR username = ?")
       .bind(email, email)
       .first();
-    if (existing) {
+    if (existingEmail) {
       return apiErr("This email is already registered. Please sign in instead.", "invalid_request_error", "email_taken", 409);
+    }
+
+    const tsCheck = await verifyTurnstileToken(env, request, turnstileToken, "signup");
+    if (!tsCheck.ok) {
+      return apiErr(tsCheck.message, "invalid_request_error", tsCheck.code, tsCheck.status);
     }
 
     const verified = await verifyAndConsumeEmailCode(env, email, "register", code);
@@ -510,10 +592,10 @@ export async function handleAuthRoutes({ request, env, path, origin }) {
       await env.DB.prepare(
         "INSERT INTO users (id, username, email, email_verified, password_hash, balance_micros, used_micros, created_at, last_login_at) VALUES (?, ?, ?, 1, ?, 0, 0, ?, ?)"
       )
-        .bind(userId, email, email, pwHash, now, now)
+        .bind(userId, username, email, pwHash, now, now)
         .run();
     } catch {
-      return apiErr("This email is already registered", "invalid_request_error", "email_taken", 409);
+      return apiErr("Username or email is already registered.", "invalid_request_error", "account_exists", 409);
     }
 
     const sess = await createSession(env, userId);
@@ -522,7 +604,7 @@ export async function handleAuthRoutes({ request, env, path, origin }) {
       ok: true,
       session_token: sess.token,
       expires_at: sess.expires_at,
-      user: formatUserOut({ id: userId, username: email, email, email_verified: 1, balance_micros: 0, used_micros: 0, created_at: now, last_login_at: now }),
+      user: formatUserOut({ id: userId, username, email, email_verified: 1, balance_micros: 0, used_micros: 0, created_at: now, last_login_at: now }),
       default_key: { ...defaultKey, base_url: `${origin}/v1`, anthropic_base_url: origin },
     }, 201);
   }
