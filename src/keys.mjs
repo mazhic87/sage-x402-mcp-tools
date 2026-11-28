@@ -11,15 +11,587 @@ const MAX_TOPUP_MICROS = 100_000_000; // $100.00 USDC cap per single top-up
 const MIN_CHAT_BALANCE_MICROS = 100; // $0.0001 minimum balance required to start a chat call
 
 // Per-Token Priced Models (inputMicrosPer1M & outputMicrosPer1M in 1e-6 USD per 1,000,000 tokens)
+// Grouped cleanly across 5 Frontier Closed-Source Groups (Claude Max Pure, GPT Value Full-IQ,
+// GPT Pro Full-IQ, GPT Official Direct, Google Gemini) + 1 Edge Economy Group.
+export const MODEL_GROUPS = [
+  {
+    id: "claude-ccmax",
+    zhLabel: "0注入CCMAX-透传",
+    enLabel: "Claude Max Pure",
+    zhDesc: "Anthropic 满血零注入透传渠道，代码与长上下文旗舰",
+    enDesc: "Zero-injection pure Anthropic Claude passthrough for coding & deep reasoning",
+    secretEnv: "HHAPI_KEY_CCMAX",
+  },
+  {
+    id: "gpt-value",
+    zhLabel: "GPT福利-不降智",
+    enLabel: "GPT Value Full-IQ",
+    zhDesc: "超值满血 GPT-6 / 6.2 渠道，比官方便宜 80%+ 且不降智",
+    enDesc: "Best-value full-IQ GPT-6 & 6.2 models at >80% off official retail pricing",
+    secretEnv: "HHAPI_KEY_GPT_VALUE",
+  },
+  {
+    id: "gpt-stable",
+    zhLabel: "GPT不降智",
+    enLabel: "GPT Pro Full-IQ",
+    zhDesc: "高稳不降智 GPT 专线，含 GPT-5.6 / 6 / 6.2 全系",
+    enDesc: "High-stability full-IQ GPT route covering GPT-5.6, 6.1, and 6.2",
+    secretEnv: "HHAPI_KEY_GPT_STABLE",
+  },
+  {
+    id: "gpt-official",
+    zhLabel: "GPT官key",
+    enLabel: "GPT Official Direct",
+    zhDesc: "官方直连 Key 渠道，企业级稳态与 Terra/Sol 全型号覆盖",
+    enDesc: "Official direct OpenAI key route with enterprise uptime across Sol & Terra",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+  },
+  {
+    id: "gemini",
+    zhLabel: "Gemini",
+    enLabel: "Google Gemini",
+    zhDesc: "Google Gemini 3.8 Flash 与 Gemini 4 旗舰多模态推理",
+    enDesc: "Google Gemini 3.8 Flash and Gemini 4 frontier multimodal reasoning",
+    secretEnv: "HHAPI_KEY_GEMINI",
+  },
+  {
+    id: "edge-economy",
+    zhLabel: "Edge 经济模型",
+    enLabel: "Edge Economy",
+    zhDesc: "Cloudflare Edge / 开源超低价模型，适合高频轻量任务",
+    enDesc: "Ultra-low-cost open-weight models on Cloudflare Edge & OpenRouter",
+    secretEnv: null,
+  },
+];
+
+function mkFrontierModel({
+  id,
+  aliases = [],
+  name,
+  zhName,
+  zhDesc,
+  enDesc,
+  provider,
+  group,
+  groupZh,
+  groupEn,
+  secretEnv,
+  upstreamModel,
+  contextWindow = 200000,
+  inputUsd,
+  outputUsd,
+  badge = "Frontier",
+}) {
+  return {
+    id,
+    aliases,
+    name,
+    zhName,
+    zhDesc,
+    enDesc,
+    provider,
+    group,
+    groupZh,
+    groupEn,
+    tier: "frontier",
+    badge,
+    backend: "hhapi_relay",
+    secretEnv,
+    upstreamModel: upstreamModel || id,
+    contextWindow,
+    inputUsdPer1M: Number(inputUsd).toFixed(2),
+    outputUsdPer1M: Number(outputUsd).toFixed(2),
+    inputMicrosPer1M: Math.round(Number(inputUsd) * 1_000_000),
+    outputMicrosPer1M: Math.round(Number(outputUsd) * 1_000_000),
+  };
+}
+
 export const TOKEN_MODELS = [
+  // === 1. Claude Max Pure (0注入CCMAX-透传) ===
+  mkFrontierModel({
+    id: "claude-sonnet-5-5",
+    aliases: ["claude-sonnet", "ccmax/claude-sonnet-5-5"],
+    name: "Claude Sonnet 5.5 (Pure CCMAX)",
+    zhName: "Claude Sonnet 5.5 满血透传",
+    zhDesc: "编程、Agent 与日常工作主力旗舰，0 注入纯透传",
+    enDesc: "Flagship coding & agent model via zero-injection pure Anthropic passthrough.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 4.2,
+    outputUsd: 21.0,
+    badge: "HOT",
+  }),
+  mkFrontierModel({
+    id: "claude-sonnet-5",
+    aliases: ["ccmax/claude-sonnet-5"],
+    name: "Claude Sonnet 5 (Pure CCMAX)",
+    zhName: "Claude Sonnet 5 满血透传",
+    zhDesc: "高稳均衡编程与写作模型，0 注入纯透传",
+    enDesc: "Balanced Anthropic Claude Sonnet 5 for engineering and analysis.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 4.2,
+    outputUsd: 21.0,
+  }),
+  mkFrontierModel({
+    id: "claude-haiku-5-5",
+    aliases: ["claude-haiku", "ccmax/claude-haiku-5-5"],
+    name: "Claude Haiku 5.5 (Pure CCMAX)",
+    zhName: "Claude Haiku 5.5 极速版",
+    zhDesc: "超高性价比 Anthropic 极速模型，响应快、100% 稳态",
+    enDesc: "Ultra-fast, low-cost Anthropic Claude Haiku 5.5 with 100% uptime.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 0.3,
+    outputUsd: 1.5,
+    badge: "FAST",
+  }),
+  mkFrontierModel({
+    id: "claude-opus-5-5",
+    aliases: ["claude-opus", "ccmax/claude-opus-5-5"],
+    name: "Claude Opus 5.5 (Pure CCMAX)",
+    zhName: "Claude Opus 5.5 旗舰推理",
+    zhDesc: "复杂系统架构、代码重构与深度研究顶级旗舰",
+    enDesc: "Top-tier Anthropic Opus 5.5 for complex architecture, refactors & research.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 8.0,
+    outputUsd: 40.0,
+    badge: "PRO",
+  }),
+  mkFrontierModel({
+    id: "claude-opus-5",
+    aliases: ["ccmax/claude-opus-5"],
+    name: "Claude Opus 5 (Pure CCMAX)",
+    zhName: "Claude Opus 5 深度版",
+    zhDesc: "原版 Opus 5 满血透传，适合深度分析与创意长文",
+    enDesc: "Full-strength Anthropic Opus 5 passthrough for deep analysis & writing.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 10.0,
+    outputUsd: 50.0,
+  }),
+  mkFrontierModel({
+    id: "claude-fable-5-2",
+    aliases: ["ccmax/claude-fable-5-2"],
+    name: "Claude Fable 5.2 (Pure CCMAX)",
+    zhName: "Claude Fable 5.2 超旗舰",
+    zhDesc: "超旗舰长思考与顶级文学/代码推演模型",
+    enDesc: "Ultra-frontier Claude Fable 5.2 for elite reasoning and creative synthesis.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 15.5,
+    outputUsd: 77.5,
+    badge: "ULTRA",
+  }),
+  mkFrontierModel({
+    id: "claude-fable-5-1",
+    aliases: ["ccmax/claude-fable-5-1"],
+    name: "Claude Fable 5.1 (Pure CCMAX)",
+    zhName: "Claude Fable 5.1 至尊版",
+    zhDesc: "Anthropic 最高档 Fable 5.1 满血透传",
+    enDesc: "Apex Anthropic Claude Fable 5.1 via zero-injection CCMAX passthrough.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 19.2,
+    outputUsd: 96.0,
+    badge: "ULTRA",
+  }),
+  mkFrontierModel({
+    id: "claude-fable-5",
+    aliases: ["ccmax/claude-fable-5"],
+    name: "Claude Fable 5 (Pure CCMAX)",
+    zhName: "Claude Fable 5 至尊版",
+    zhDesc: "Anthropic Fable 5 原版满血透传，100% 稳态在线",
+    enDesc: "Original Claude Fable 5 pure passthrough with 100% route health.",
+    provider: "Anthropic",
+    group: "claude-ccmax",
+    groupZh: "0注入CCMAX-透传",
+    groupEn: "Claude Max Pure",
+    secretEnv: "HHAPI_KEY_CCMAX",
+    inputUsd: 19.2,
+    outputUsd: 96.0,
+    badge: "ULTRA",
+  }),
+
+  // === 2. GPT Value Full-IQ (GPT福利-不降智) - Default Best-Value GPT Routes ===
+  mkFrontierModel({
+    id: "gpt-6-astra",
+    aliases: ["gpt-value/gpt-6-astra"],
+    name: "GPT-6 Astra (Value Full-IQ)",
+    zhName: "GPT-6 Astra 福利不降智",
+    zhDesc: "满血 GPT-6 Astra 旗舰，价格不到官方 1/5 且 99.2% 稳态",
+    enDesc: "Full-IQ GPT-6 Astra flagship at >80% off official price (99.2% uptime).",
+    provider: "OpenAI",
+    group: "gpt-value",
+    groupZh: "GPT福利-不降智",
+    groupEn: "GPT Value Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_VALUE",
+    upstreamModel: "gpt-6-astra",
+    inputUsd: 1.15,
+    outputUsd: 5.75,
+    badge: "BEST VALUE",
+  }),
+  mkFrontierModel({
+    id: "gpt-6.2-astra",
+    aliases: ["gpt-value/gpt-6.2-astra"],
+    name: "GPT-6.2 Astra (Value Full-IQ)",
+    zhName: "GPT-6.2 Astra 福利不降智",
+    zhDesc: "最新 GPT-6.2 Astra 高智商推理，超低价不降智",
+    enDesc: "Latest GPT-6.2 Astra frontier reasoning at value pricing without nerfing.",
+    provider: "OpenAI",
+    group: "gpt-value",
+    groupZh: "GPT福利-不降智",
+    groupEn: "GPT Value Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_VALUE",
+    upstreamModel: "gpt-6.2-astra",
+    inputUsd: 0.95,
+    outputUsd: 4.75,
+    badge: "HOT",
+  }),
+  mkFrontierModel({
+    id: "gpt-6.2-sol",
+    aliases: ["gpt-value/gpt-6.2-sol"],
+    name: "GPT-6.2 Sol (Value Full-IQ)",
+    zhName: "GPT-6.2 Sol 极速福利版",
+    zhDesc: "极速高性价比 GPT-6.2 Sol，日常代码与 Agent 批处理神器",
+    enDesc: "Fast, ultra-affordable GPT-6.2 Sol ideal for coding & agent loops.",
+    provider: "OpenAI",
+    group: "gpt-value",
+    groupZh: "GPT福利-不降智",
+    groupEn: "GPT Value Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_VALUE",
+    upstreamModel: "gpt-6.2-sol",
+    inputUsd: 0.25,
+    outputUsd: 1.25,
+    badge: "FAST",
+  }),
+  mkFrontierModel({
+    id: "gpt-6.1-sol",
+    aliases: ["gpt-value/gpt-6.1-sol"],
+    name: "GPT-6.1 Sol (Value Full-IQ)",
+    zhName: "GPT-6.1 Sol 极速福利版",
+    zhDesc: "稳定低价 GPT-6.1 Sol，99.2% 在线且支持完整上下文",
+    enDesc: "Reliable, low-cost GPT-6.1 Sol with 99.2% route uptime.",
+    provider: "OpenAI",
+    group: "gpt-value",
+    groupZh: "GPT福利-不降智",
+    groupEn: "GPT Value Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_VALUE",
+    upstreamModel: "gpt-6.1-sol",
+    inputUsd: 0.25,
+    outputUsd: 1.25,
+  }),
+
+  // === 3. GPT Pro Full-IQ (GPT不降智) ===
+  mkFrontierModel({
+    id: "gpt-5.6-sol",
+    aliases: ["gpt-pro/gpt-5.6-sol"],
+    name: "GPT-5.6 Sol (Pro Full-IQ)",
+    zhName: "GPT-5.6 Sol 不降智专线",
+    zhDesc: "经典 GPT-5.6 Sol 不降智专线",
+    enDesc: "Classic GPT-5.6 Sol on dedicated full-IQ route.",
+    provider: "OpenAI",
+    group: "gpt-stable",
+    groupZh: "GPT不降智",
+    groupEn: "GPT Pro Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_STABLE",
+    upstreamModel: "gpt-5.6-sol",
+    inputUsd: 0.9,
+    outputUsd: 5.4,
+  }),
+  mkFrontierModel({
+    id: "gpt-pro/gpt-6-astra",
+    aliases: ["gpt-stable/gpt-6-astra"],
+    name: "GPT-6 Astra (Pro Full-IQ)",
+    zhName: "GPT-6 Astra 不降智专线",
+    zhDesc: "高稳不降智专线 GPT-6 Astra，高并发生产推荐",
+    enDesc: "Dedicated full-IQ GPT-6 Astra route for steady production workloads.",
+    provider: "OpenAI",
+    group: "gpt-stable",
+    groupZh: "GPT不降智",
+    groupEn: "GPT Pro Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_STABLE",
+    upstreamModel: "gpt-6-astra",
+    inputUsd: 1.75,
+    outputUsd: 8.75,
+    badge: "STABLE",
+  }),
+  mkFrontierModel({
+    id: "gpt-pro/gpt-6.2-astra",
+    aliases: ["gpt-stable/gpt-6.2-astra"],
+    name: "GPT-6.2 Astra (Pro Full-IQ)",
+    zhName: "GPT-6.2 Astra 不降智专线",
+    zhDesc: "高稳不降智专线 GPT-6.2 Astra",
+    enDesc: "Dedicated full-IQ GPT-6.2 Astra route with high stability.",
+    provider: "OpenAI",
+    group: "gpt-stable",
+    groupZh: "GPT不降智",
+    groupEn: "GPT Pro Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_STABLE",
+    upstreamModel: "gpt-6.2-astra",
+    inputUsd: 1.4,
+    outputUsd: 7.0,
+    badge: "STABLE",
+  }),
+  mkFrontierModel({
+    id: "gpt-pro/gpt-6.2-sol",
+    aliases: ["gpt-stable/gpt-6.2-sol"],
+    name: "GPT-6.2 Sol (Pro Full-IQ)",
+    zhName: "GPT-6.2 Sol 不降智专线",
+    zhDesc: "不降智专线 GPT-6.2 Sol，低延迟高稳定",
+    enDesc: "Dedicated full-IQ GPT-6.2 Sol route with consistent throughput.",
+    provider: "OpenAI",
+    group: "gpt-stable",
+    groupZh: "GPT不降智",
+    groupEn: "GPT Pro Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_STABLE",
+    upstreamModel: "gpt-6.2-sol",
+    inputUsd: 0.36,
+    outputUsd: 1.8,
+  }),
+  mkFrontierModel({
+    id: "gpt-pro/gpt-6.1-sol",
+    aliases: ["gpt-stable/gpt-6.1-sol"],
+    name: "GPT-6.1 Sol (Pro Full-IQ)",
+    zhName: "GPT-6.1 Sol 不降智专线",
+    zhDesc: "不降智专线 GPT-6.1 Sol",
+    enDesc: "Dedicated full-IQ GPT-6.1 Sol route.",
+    provider: "OpenAI",
+    group: "gpt-stable",
+    groupZh: "GPT不降智",
+    groupEn: "GPT Pro Full-IQ",
+    secretEnv: "HHAPI_KEY_GPT_STABLE",
+    upstreamModel: "gpt-6.1-sol",
+    inputUsd: 0.36,
+    outputUsd: 1.8,
+  }),
+
+  // === 4. GPT Official Direct (GPT官key) ===
+  mkFrontierModel({
+    id: "gpt-6-sol",
+    aliases: ["gpt-official/gpt-6-sol"],
+    name: "GPT-6 Sol (Official Direct)",
+    zhName: "GPT-6 Sol 官Key直连",
+    zhDesc: "OpenAI 官 Key 直连 GPT-6 Sol，99.78% 极稳超高吐字",
+    enDesc: "Official OpenAI key route for GPT-6 Sol with 99.78% uptime & fast TPS.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-6-sol",
+    inputUsd: 0.65,
+    outputUsd: 3.25,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-6.1-terra",
+    aliases: ["gpt-official/gpt-6.1-terra"],
+    name: "GPT-6.1 Terra (Official Direct)",
+    zhName: "GPT-6.1 Terra 官Key直连",
+    zhDesc: "官 Key 直连轻量高速 GPT-6.1 Terra，99.8% 稳态",
+    enDesc: "Official key lightweight GPT-6.1 Terra with 99.8% enterprise reliability.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-6.1-terra",
+    inputUsd: 0.35,
+    outputUsd: 1.75,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-5.6-terra",
+    aliases: ["gpt-official/gpt-5.6-terra"],
+    name: "GPT-5.6 Terra (Official Direct)",
+    zhName: "GPT-5.6 Terra 官Key直连",
+    zhDesc: "官 Key 直连 GPT-5.6 Terra",
+    enDesc: "Official key GPT-5.6 Terra model.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-5.6-terra",
+    inputUsd: 0.65,
+    outputUsd: 3.9,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-official/gpt-6-astra",
+    aliases: ["gpt-6-astra-official"],
+    name: "GPT-6 Astra (Official Direct)",
+    zhName: "GPT-6 Astra 官Key直连",
+    zhDesc: "企业级 OpenAI 官 Key 直连 GPT-6 Astra，零降智高保真",
+    enDesc: "Enterprise official OpenAI key route for GPT-6 Astra.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-6-astra",
+    inputUsd: 2.9,
+    outputUsd: 14.5,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-official/gpt-6.2-astra",
+    aliases: ["gpt-6.2-astra-official"],
+    name: "GPT-6.2 Astra (Official Direct)",
+    zhName: "GPT-6.2 Astra 官Key直连",
+    zhDesc: "企业级官 Key 直连 GPT-6.2 Astra",
+    enDesc: "Enterprise official OpenAI key route for GPT-6.2 Astra.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-6.2-astra",
+    inputUsd: 2.35,
+    outputUsd: 11.75,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-official/gpt-6.1-sol",
+    aliases: ["gpt-6.1-sol-official"],
+    name: "GPT-6.1 Sol (Official Direct)",
+    zhName: "GPT-6.1 Sol 官Key直连",
+    zhDesc: "官 Key 直连 GPT-6.1 Sol",
+    enDesc: "Official OpenAI key route for GPT-6.1 Sol.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-6.1-sol",
+    inputUsd: 0.65,
+    outputUsd: 3.25,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-official/gpt-6.2-sol",
+    aliases: ["gpt-6.2-sol-official"],
+    name: "GPT-6.2 Sol (Official Direct)",
+    zhName: "GPT-6.2 Sol 官Key直连",
+    zhDesc: "官 Key 直连 GPT-6.2 Sol",
+    enDesc: "Official OpenAI key route for GPT-6.2 Sol.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-6.2-sol",
+    inputUsd: 0.65,
+    outputUsd: 3.25,
+    badge: "OFFICIAL",
+  }),
+  mkFrontierModel({
+    id: "gpt-official/gpt-5.6-sol",
+    aliases: ["gpt-5.6-sol-official"],
+    name: "GPT-5.6 Sol (Official Direct)",
+    zhName: "GPT-5.6 Sol 官Key直连",
+    zhDesc: "官 Key 直连 GPT-5.6 Sol",
+    enDesc: "Official OpenAI key route for GPT-5.6 Sol.",
+    provider: "OpenAI",
+    group: "gpt-official",
+    groupZh: "GPT官key",
+    groupEn: "GPT Official Direct",
+    secretEnv: "HHAPI_KEY_GPT_OFFICIAL",
+    upstreamModel: "gpt-5.6-sol",
+    inputUsd: 1.55,
+    outputUsd: 9.3,
+    badge: "OFFICIAL",
+  }),
+
+  // === 5. Google Gemini (Gemini) ===
+  mkFrontierModel({
+    id: "gemini-4-argon",
+    aliases: ["gemini-4", "gemini/gemini-4-argon"],
+    name: "Gemini 4 Argon (Google)",
+    zhName: "Gemini 4 Argon 旗舰多模态",
+    zhDesc: "Google Gemini 4 Argon-High 深度推理与长上下文多模态旗舰",
+    enDesc: "Google Gemini 4 Argon-High for multimodal reasoning, RP & coding.",
+    provider: "Google",
+    group: "gemini",
+    groupZh: "Gemini",
+    groupEn: "Google Gemini",
+    secretEnv: "HHAPI_KEY_GEMINI",
+    contextWindow: 1000000,
+    inputUsd: 1.35,
+    outputUsd: 6.75,
+    badge: "HOT",
+  }),
+  mkFrontierModel({
+    id: "gemini-3.8-flash",
+    aliases: ["gemini-flash", "gemini/gemini-3.8-flash"],
+    name: "Gemini 3.8 Flash (Google)",
+    zhName: "Gemini 3.8 Flash 极速版",
+    zhDesc: "超快高性价比 Google Gemini 3.8 Flash，百万上下文",
+    enDesc: "Fast, cost-effective Google Gemini 3.8 Flash with 1M context window.",
+    provider: "Google",
+    group: "gemini",
+    groupZh: "Gemini",
+    groupEn: "Google Gemini",
+    secretEnv: "HHAPI_KEY_GEMINI",
+    contextWindow: 1000000,
+    inputUsd: 0.5,
+    outputUsd: 2.5,
+    badge: "FAST",
+  }),
+  mkFrontierModel({
+    id: "gemini-4-carbon",
+    aliases: ["gemini/gemini-4-carbon"],
+    name: "Gemini 4 Carbon (Google)",
+    zhName: "Gemini 4 Carbon 实验版",
+    zhDesc: "Google Gemini 4 Carbon 高性能推理型号",
+    enDesc: "Google Gemini 4 Carbon frontier reasoning model.",
+    provider: "Google",
+    group: "gemini",
+    groupZh: "Gemini",
+    groupEn: "Google Gemini",
+    secretEnv: "HHAPI_KEY_GEMINI",
+    contextWindow: 1000000,
+    inputUsd: 1.35,
+    outputUsd: 6.75,
+  }),
+
+  // === 6. Edge Economy (Cloudflare Workers AI / OpenRouter) ===
   {
     id: "sage-llama-3.3-70b",
     aliases: ["llama-3.3-70b", "llama-3.3-70b-instruct"],
     name: "Llama 3.3 70B Fast (Cloudflare Edge)",
     zhName: "Llama 3.3 70B 极速版",
-    zhDesc: "日常聊天、文案写作、翻译与总结主力模型，性价比极高",
+    zhDesc: "日常聊天、文案写作、翻译与总结经济主力模型",
     enDesc: "Fast general chat, writing, translation, and summarization on Cloudflare Edge.",
     provider: "Meta / Cloudflare Edge",
+    group: "edge-economy",
+    groupZh: "Edge 经济模型",
+    groupEn: "Edge Economy",
+    tier: "economy",
+    badge: "ECONOMY",
     backend: "workers_ai_chat",
     upstreamModel: "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
     contextWindow: 24000,
@@ -33,9 +605,14 @@ export const TOKEN_MODELS = [
     aliases: ["gpt-oss-120b"],
     name: "GPT-OSS 120B Reasoning",
     zhName: "GPT-OSS 120B 深度推理",
-    zhDesc: "120B 参数思维链推理模型，擅长逻辑分析、数学与复杂规划",
+    zhDesc: "120B 参数开源思维链推理模型，擅长逻辑与数学",
     enDesc: "Open-weight 120B reasoning model for logic, math, and complex analysis.",
     provider: "OpenAI OSS / Cloudflare Edge",
+    group: "edge-economy",
+    groupZh: "Edge 经济模型",
+    groupEn: "Edge Economy",
+    tier: "economy",
+    badge: "ECONOMY",
     backend: "workers_ai_responses",
     upstreamModel: "@cf/openai/gpt-oss-120b",
     contextWindow: 32000,
@@ -49,9 +626,14 @@ export const TOKEN_MODELS = [
     aliases: ["qwen2.5-coder-32b", "qwen-coder-32b"],
     name: "Qwen 2.5 Coder 32B",
     zhName: "通义千问 Coder 32B 编程",
-    zhDesc: "中文极佳，擅长代码编写、Bug 排查与智能合约审计",
+    zhDesc: "中文极佳，擅长轻量代码编写与脚本生成",
     enDesc: "Strong Chinese & coding model for software engineering and smart contracts.",
     provider: "Alibaba Qwen / Cloudflare Edge",
+    group: "edge-economy",
+    groupZh: "Edge 经济模型",
+    groupEn: "Edge Economy",
+    tier: "economy",
+    badge: "ECONOMY",
     backend: "workers_ai_chat",
     upstreamModel: "@cf/qwen/qwen2.5-coder-32b-instruct",
     contextWindow: 32000,
@@ -64,10 +646,15 @@ export const TOKEN_MODELS = [
     id: "sage-nemotron-550b",
     aliases: ["nemotron-550b", "nemotron-ultra-550b"],
     name: "NVIDIA Nemotron-3 Ultra 550B",
-    zhName: "英伟达 Nemotron 550B 旗舰推理",
-    zhDesc: "超大规模 550B 参数旗舰深度推理，适合长文研报与疑难问题",
-    enDesc: "Frontier 550B parameter reasoning model routed via OpenRouter.",
+    zhName: "英伟达 Nemotron 550B 开源推理",
+    zhDesc: "超大规模 550B 参数开源深度推理，适合长文研报",
+    enDesc: "Open-weight 550B parameter reasoning model routed via OpenRouter.",
     provider: "NVIDIA / OpenRouter",
+    group: "edge-economy",
+    groupZh: "Edge 经济模型",
+    groupEn: "Edge Economy",
+    tier: "economy",
+    badge: "ECONOMY",
     backend: "openrouter",
     upstreamModels: [
       "nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -88,6 +675,11 @@ export const TOKEN_MODELS = [
     zhDesc: "支持图文对话、截图识别、表格与图表数据提取",
     enDesc: "Multimodal vision chat, OCR extraction, and chart analysis.",
     provider: "Multimodal / OpenRouter",
+    group: "edge-economy",
+    groupZh: "Edge 经济模型",
+    groupEn: "Edge Economy",
+    tier: "economy",
+    badge: "ECONOMY",
     backend: "openrouter",
     upstreamModels: [
       "particle-ai/particle-1:free",
@@ -101,6 +693,16 @@ export const TOKEN_MODELS = [
     outputMicrosPer1M: 600_000,
   },
 ];
+
+export function isModelEnabled(m, env = {}) {
+  if (m.backend === "hhapi_relay") {
+    return Boolean((env?.[m.secretEnv] || "").trim());
+  }
+  if (m.backend === "openrouter") {
+    return Boolean((env?.OPENROUTER_API_KEY || "").trim());
+  }
+  return true;
+}
 
 export function resolveTokenModel(requestedModel) {
   const clean = String(requestedModel || "").trim().toLowerCase();
@@ -189,6 +791,61 @@ export async function lookupApiKey(env, rawKey) {
   return row || null;
 }
 
+export async function reserveKeyBalance(env, keyId, holdMicros) {
+  const hold = Math.max(1, Math.round(Number(holdMicros) || 0));
+  const res = await env.DB.prepare(
+    "UPDATE api_keys SET balance_micros = balance_micros - ? WHERE id = ? AND enabled = 1 AND balance_micros >= ?"
+  )
+    .bind(hold, keyId, hold)
+    .run();
+  const changes = Number(res?.meta?.changes ?? (res?.success ? 1 : 0));
+  return changes > 0;
+}
+
+export async function refundKeyHold(env, keyId, holdMicros) {
+  const hold = Math.max(0, Math.round(Number(holdMicros) || 0));
+  if (hold <= 0) return;
+  await env.DB.prepare("UPDATE api_keys SET balance_micros = balance_micros + ? WHERE id = ?")
+    .bind(hold, keyId)
+    .run();
+}
+
+export async function settleReservedKeyAndLog(
+  env,
+  { keyId, endpoint, model, holdMicros, actualMicros, promptTokens = 0, completionTokens = 0, latencyMs = 0, status = 200 }
+) {
+  const now = new Date().toISOString();
+  const p = Math.max(0, Math.round(Number(promptTokens) || 0));
+  const c = Math.max(0, Math.round(Number(completionTokens) || 0));
+  const hold = Math.max(0, Math.round(Number(holdMicros) || 0));
+  const actual = Math.max(1, Math.round(Number(actualMicros) || 0));
+  const refund = hold - actual;
+
+  if (refund >= 0) {
+    await env.DB.prepare(
+      "UPDATE api_keys SET balance_micros = balance_micros + ?, used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
+    )
+      .bind(refund, actual, p, c, now, keyId)
+      .run();
+  } else {
+    const extra = -refund;
+    await env.DB.prepare(
+      "UPDATE api_keys SET balance_micros = MAX(0, balance_micros - ?), used_micros = used_micros + ?, prompt_tokens_total = prompt_tokens_total + ?, completion_tokens_total = completion_tokens_total + ?, request_count = request_count + 1, last_used_at = ? WHERE id = ?"
+    )
+      .bind(extra, actual, p, c, now, keyId)
+      .run();
+  }
+
+  await env.DB.prepare(
+    "INSERT INTO usage_logs (key_id, endpoint, model, prompt_tokens, completion_tokens, total_tokens, cost_micros, latency_ms, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  )
+    .bind(keyId, endpoint, model, p, c, p + c, actual, Math.round(latencyMs), status, now)
+    .run();
+
+  const updated = await env.DB.prepare("SELECT balance_micros, used_micros FROM api_keys WHERE id = ?").bind(keyId).first();
+  return updated || { balance_micros: 0, used_micros: actual };
+}
+
 export async function chargeKeyAndLog(env, { keyId, endpoint, model, promptTokens = 0, completionTokens = 0, costMicros, latencyMs = 0, status = 200 }) {
   const now = new Date().toISOString();
   const p = Math.max(0, Math.round(Number(promptTokens) || 0));
@@ -214,8 +871,17 @@ export async function chargeKeyAndLog(env, { keyId, endpoint, model, promptToken
 // --- 1. Public OpenAI-Compatible Model List: GET /v1/models ---
 export function handleListModels(env = {}) {
   const nowSec = Math.floor(Date.now() / 1000);
-  const hasOr = Boolean((env.OPENROUTER_API_KEY || "").trim());
-  const data = TOKEN_MODELS.filter((m) => m.backend !== "openrouter" || hasOr).map((m) => ({
+  const enabledModels = TOKEN_MODELS.filter((m) => isModelEnabled(m, env));
+  const activeGroupIds = new Set(enabledModels.map((m) => m.group));
+  const groups = MODEL_GROUPS.filter((g) => activeGroupIds.has(g.id)).map((g) => ({
+    id: g.id,
+    zh_label: g.zhLabel,
+    en_label: g.enLabel,
+    zh_description: g.zhDesc,
+    en_description: g.enDesc,
+    count: enabledModels.filter((m) => m.group === g.id).length,
+  }));
+  const data = enabledModels.map((m) => ({
     id: m.id,
     object: "model",
     created: nowSec,
@@ -224,6 +890,11 @@ export function handleListModels(env = {}) {
     zh_name: m.zhName,
     zh_description: m.zhDesc,
     en_description: m.enDesc,
+    group: m.group,
+    group_zh: m.groupZh,
+    group_en: m.groupEn,
+    tier: m.tier || "economy",
+    badge: m.badge || null,
     context_window: m.contextWindow,
     billing_type: "per_token",
     pricing: {
@@ -234,7 +905,7 @@ export function handleListModels(env = {}) {
       output_micros_per_1m: m.outputMicrosPer1M,
     },
   }));
-  return keyJson({ object: "list", data });
+  return keyJson({ object: "list", groups, data });
 }
 
 // --- 2. Key Management Endpoints: /v1/keys/* ---
@@ -551,10 +1222,94 @@ function flattenMessageContent(content) {
   return String(content || "");
 }
 
+function countMessageImages(messages) {
+  let imgs = 0;
+  for (const m of messages) {
+    if (Array.isArray(m?.content)) {
+      for (const p of m.content) {
+        if (p?.type === "image_url" || p?.type === "input_image") imgs += 1;
+      }
+    }
+  }
+  return imgs;
+}
+
+function estimateWorstCaseInputTokens(messages) {
+  const promptText = messages.map((m) => flattenMessageContent(m?.content)).join("\n");
+  const textTokens = estimateTokensFromText(promptText);
+  const imageTokens = countMessageImages(messages) * 1500;
+  return Math.ceil(textTokens * 1.35) + imageTokens + 128;
+}
+
 async function runTokenModelInference(modelCfg, messages, opts, env) {
-  const maxTokens = Math.min(Math.max(Math.round(Number(opts.max_tokens) || 1024), 16), 4096);
+  const maxTokens = Math.min(Math.max(Math.round(Number(opts.max_tokens) || 1024), 16), 8192);
   const temperature = Number.isFinite(Number(opts.temperature)) ? Math.min(Math.max(Number(opts.temperature), 0), 1.5) : 0.6;
   const promptCharText = messages.map((m) => flattenMessageContent(m.content)).join("\n");
+
+  if (modelCfg.backend === "hhapi_relay") {
+    const upstreamKey = (env?.[modelCfg.secretEnv] || "").trim();
+    if (!upstreamKey) throw new Error("Selected model group is temporarily unavailable");
+
+    const primaryBase = String(env.HHAPI_BASE_URL || "https://hhapi.xyz/v1").replace(/\/+$/, "");
+    const fallbackBase = String(env.HHAPI_FALLBACK_URL || "https://api.hhapi.xyz/v1").replace(/\/+$/, "");
+    const bases = primaryBase === fallbackBase ? [primaryBase] : [primaryBase, fallbackBase];
+
+    const payload = {
+      model: modelCfg.upstreamModel,
+      messages,
+      max_tokens: maxTokens,
+      temperature,
+      stream: false,
+    };
+    if (Number.isFinite(Number(opts.top_p))) payload.top_p = Number(opts.top_p);
+    if (opts.stop !== undefined) payload.stop = opts.stop;
+    if (Array.isArray(opts.tools) && opts.tools.length > 0) payload.tools = opts.tools;
+    if (opts.tool_choice !== undefined) payload.tool_choice = opts.tool_choice;
+    if (opts.response_format !== undefined) payload.response_format = opts.response_format;
+    if (typeof opts.reasoning_effort === "string") payload.reasoning_effort = opts.reasoning_effort;
+
+    let lastStatus = 0;
+    for (let i = 0; i < bases.length; i++) {
+      try {
+        const r = await fetch(`${bases[i]}/chat/completions`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${upstreamKey}`,
+          },
+          body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(55000),
+        });
+        lastStatus = r.status;
+        if (!r.ok) {
+          const retryable = r.status === 502 || r.status === 503 || r.status === 504 || (r.status >= 520 && r.status <= 526);
+          if (retryable && i === 0 && bases.length > 1) continue;
+          throw new Error(`Upstream model unavailable (HTTP ${r.status}, uncharged)`);
+        }
+        const j = await r.json();
+        const choice = j?.choices?.[0] || {};
+        const msg = choice.message || {};
+        const text = typeof msg.content === "string" ? msg.content : flattenMessageContent(msg.content);
+        const reasoningContent = typeof msg.reasoning_content === "string" ? msg.reasoning_content : (typeof msg.reasoning === "string" ? msg.reasoning : null);
+        const toolCalls = Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0 ? msg.tool_calls : null;
+        const finishReason = choice.finish_reason || (toolCalls ? "tool_calls" : "stop");
+
+        const rawPt = Number(j?.usage?.prompt_tokens ?? j?.usage?.input_tokens);
+        const rawCt = Number(j?.usage?.completion_tokens ?? j?.usage?.output_tokens);
+        const reasoningTok = Number(j?.usage?.completion_tokens_details?.reasoning_tokens || 0);
+        const fallbackOutText = [text, reasoningContent || "", toolCalls ? JSON.stringify(toolCalls) : ""].join("\n");
+        const pt = Number.isFinite(rawPt) && rawPt > 0 ? rawPt : estimateTokensFromText(promptCharText);
+        const ctBase = Number.isFinite(rawCt) && rawCt > 0 ? rawCt : estimateTokensFromText(fallbackOutText);
+        const ct = Math.max(ctBase, Number.isFinite(reasoningTok) ? reasoningTok : 0);
+
+        return { text, reasoningContent, toolCalls, finishReason, promptTokens: pt, completionTokens: ct };
+      } catch (e) {
+        if (i === 0 && bases.length > 1 && lastStatus === 0) continue;
+        throw new Error(e?.message?.includes("uncharged") ? e.message : "Upstream model temporarily unavailable (uncharged)");
+      }
+    }
+    throw new Error("Upstream model temporarily unavailable (uncharged)");
+  }
 
   if (modelCfg.backend === "workers_ai_responses") {
     if (!env?.AI || typeof env.AI.run !== "function") throw new Error("Workers AI binding unavailable");
@@ -568,7 +1323,7 @@ async function runTokenModelInference(modelCfg, messages, opts, env) {
     const text = extractTextFromWorkersAi(aiRes);
     const pt = Number(aiRes?.usage?.input_tokens ?? aiRes?.usage?.prompt_tokens) || estimateTokensFromText(promptCharText);
     const ct = Number(aiRes?.usage?.output_tokens ?? aiRes?.usage?.completion_tokens) || estimateTokensFromText(text);
-    return { text, promptTokens: pt, completionTokens: ct };
+    return { text, promptTokens: pt, completionTokens: ct, finishReason: "stop" };
   }
 
   if (modelCfg.backend === "workers_ai_chat") {
@@ -576,13 +1331,13 @@ async function runTokenModelInference(modelCfg, messages, opts, env) {
     const normMsgs = messages.map((m) => ({ role: m.role, content: flattenMessageContent(m.content) }));
     const aiRes = await env.AI.run(modelCfg.upstreamModel, {
       messages: normMsgs,
-      max_tokens: maxTokens,
+      max_tokens: Math.min(maxTokens, 4096),
       temperature,
     });
     const text = extractTextFromWorkersAi(aiRes);
     const pt = Number(aiRes?.usage?.prompt_tokens) || estimateTokensFromText(promptCharText);
     const ct = Number(aiRes?.usage?.completion_tokens) || estimateTokensFromText(text);
-    return { text, promptTokens: pt, completionTokens: ct };
+    return { text, promptTokens: pt, completionTokens: ct, finishReason: "stop" };
   }
 
   // OpenRouter backend (Nemotron 550B / Vision)
@@ -600,7 +1355,7 @@ async function runTokenModelInference(modelCfg, messages, opts, env) {
       models: modelCfg.upstreamModels,
       route: "fallback",
       messages,
-      max_tokens: maxTokens,
+      max_tokens: Math.min(maxTokens, 4096),
       temperature,
     }),
     signal: AbortSignal.timeout(28000),
@@ -614,7 +1369,7 @@ async function runTokenModelInference(modelCfg, messages, opts, env) {
   const text = String(msg.content || msg.reasoning || "").trim();
   const pt = Number(j?.usage?.prompt_tokens) || estimateTokensFromText(promptCharText);
   const ct = Number(j?.usage?.completion_tokens) || estimateTokensFromText(text);
-  return { text, promptTokens: pt, completionTokens: ct };
+  return { text, promptTokens: pt, completionTokens: ct, finishReason: "stop" };
 }
 
 export async function handleChatCompletions({ request, env }) {
@@ -648,7 +1403,12 @@ export async function handleChatCompletions({ request, env }) {
     return openaiErr("Request body must be valid JSON", "invalid_request_error", "invalid_json", 400);
   }
 
-  const modelCfg = resolveTokenModel(body?.model || "sage-llama-3.3-70b");
+  const defaultModel = (env?.HHAPI_KEY_GPT_VALUE || "").trim()
+    ? "gpt-6.2-astra"
+    : (env?.HHAPI_KEY_CCMAX || "").trim()
+      ? "claude-sonnet-5-5"
+      : "sage-llama-3.3-70b";
+  const modelCfg = resolveTokenModel(body?.model || defaultModel);
   if (!modelCfg) {
     return openaiErr(
       `Unknown model '${body?.model}'. Call GET /v1/models to list available per-token models.`,
@@ -657,36 +1417,113 @@ export async function handleChatCompletions({ request, env }) {
       400
     );
   }
+  if (!isModelEnabled(modelCfg, env)) {
+    return openaiErr(
+      `Model '${modelCfg.id}' is not enabled on this gateway right now.`,
+      "api_error",
+      "model_unavailable",
+      503
+    );
+  }
 
-  const messages = Array.isArray(body?.messages) ? body.messages.slice(-20) : [];
+  const maxMsgs = modelCfg.backend === "hhapi_relay" ? 40 : 20;
+  const maxChars = modelCfg.backend === "hhapi_relay" ? 160000 : 48000;
+  const messages = Array.isArray(body?.messages) ? body.messages.slice(-maxMsgs) : [];
   if (messages.length === 0) {
     return openaiErr("Provide non-empty 'messages' array", "invalid_request_error", "missing_messages", 400);
   }
   const totalInputChars = messages.reduce((sum, m) => sum + flattenMessageContent(m?.content).length, 0);
-  if (totalInputChars > 48000) {
-    return openaiErr("Total input exceeds 48,000 char safety cap", "invalid_request_error", "context_length_exceeded", 400);
+  if (totalInputChars > maxChars) {
+    return openaiErr(`Total input exceeds ${maxChars.toLocaleString()} char safety cap`, "invalid_request_error", "context_length_exceeded", 400);
+  }
+
+  // Atomic Pre-Hold (prevents concurrent overdraft & guarantees positive margin on paid frontier models)
+  const isPaidRelay = modelCfg.backend === "hhapi_relay";
+  const requestedMaxTokens = Number.isFinite(Number(body?.max_tokens))
+    ? Math.min(Math.max(Math.round(Number(body.max_tokens)), 16), 8192)
+    : isPaidRelay
+      ? 2048
+      : 1024;
+
+  let effectiveMaxTokens = requestedMaxTokens;
+  let holdMicros = 0;
+
+  if (isPaidRelay) {
+    const worstInputTokens = estimateWorstCaseInputTokens(messages);
+    const inputHoldMicros = Math.ceil((worstInputTokens * modelCfg.inputMicrosPer1M) / 1_000_000);
+    const remainingForOutput = keyRow.balance_micros - inputHoldMicros;
+    const minRequiredMicros = computeTokenCostMicros(modelCfg, worstInputTokens, 64);
+
+    if (remainingForOutput <= 0 || keyRow.balance_micros < minRequiredMicros) {
+      return openaiErr(
+        `Insufficient balance ($${microsToUsdStr(keyRow.balance_micros)}) for ${modelCfg.id}. Need at least $${microsToUsdStr(minRequiredMicros)} to cover prompt + output reserve. Top up Base USDC in Wallet & Billing.`,
+        "insufficient_quota",
+        "insufficient_quota",
+        402
+      );
+    }
+
+    const affordableOutTokens = Math.floor((remainingForOutput * 1_000_000) / Math.max(1, modelCfg.outputMicrosPer1M));
+    if (affordableOutTokens < 64) {
+      return openaiErr(
+        `Insufficient balance ($${microsToUsdStr(keyRow.balance_micros)}) for ${modelCfg.id} output reserve. Top up Base USDC in Wallet & Billing.`,
+        "insufficient_quota",
+        "insufficient_quota",
+        402
+      );
+    }
+    effectiveMaxTokens = Math.min(requestedMaxTokens, affordableOutTokens);
+    holdMicros = Math.min(
+      keyRow.balance_micros,
+      computeTokenCostMicros(modelCfg, worstInputTokens, effectiveMaxTokens)
+    );
+
+    const reserved = await reserveKeyBalance(env, keyRow.id, holdMicros);
+    if (!reserved) {
+      return openaiErr(
+        `Insufficient available balance for ${modelCfg.id} (concurrent request hold active). Top up Base USDC or retry once in-flight requests finish.`,
+        "insufficient_quota",
+        "insufficient_quota",
+        402
+      );
+    }
   }
 
   const t0 = Date.now();
   let result;
   try {
-    result = await runTokenModelInference(modelCfg, messages, body, env);
+    result = await runTokenModelInference(modelCfg, messages, { ...body, max_tokens: effectiveMaxTokens }, env);
   } catch (e) {
+    if (isPaidRelay && holdMicros > 0) {
+      await refundKeyHold(env, keyRow.id, holdMicros).catch(() => {});
+    }
     return openaiErr(e.message || "Model inference failed (uncharged)", "api_error", "upstream_error", 502);
   }
   const latencyMs = Date.now() - t0;
 
   const costMicros = computeTokenCostMicros(modelCfg, result.promptTokens, result.completionTokens);
-  const updated = await chargeKeyAndLog(env, {
-    keyId: keyRow.id,
-    endpoint: "/v1/chat/completions",
-    model: modelCfg.id,
-    promptTokens: result.promptTokens,
-    completionTokens: result.completionTokens,
-    costMicros,
-    latencyMs,
-    status: 200,
-  });
+  const updated = isPaidRelay
+    ? await settleReservedKeyAndLog(env, {
+        keyId: keyRow.id,
+        endpoint: "/v1/chat/completions",
+        model: modelCfg.id,
+        holdMicros,
+        actualMicros: costMicros,
+        promptTokens: result.promptTokens,
+        completionTokens: result.completionTokens,
+        latencyMs,
+        status: 200,
+      })
+    : await chargeKeyAndLog(env, {
+        keyId: keyRow.id,
+        endpoint: "/v1/chat/completions",
+        model: modelCfg.id,
+        promptTokens: result.promptTokens,
+        completionTokens: result.completionTokens,
+        costMicros,
+        latencyMs,
+        status: 200,
+      });
 
   const completionId = "chatcmpl-" + randomHex(12);
   const created = Math.floor(Date.now() / 1000);
@@ -701,13 +1538,39 @@ export async function handleChatCompletions({ request, env }) {
     remaining_balance_usd: microsToUsdStr(updated.balance_micros),
     input_usd_per_1m: modelCfg.inputUsdPer1M,
     output_usd_per_1m: modelCfg.outputUsdPer1M,
+    group: modelCfg.group,
+    ...(isPaidRelay ? { reserved_micros: holdMicros, max_tokens_applied: effectiveMaxTokens } : {}),
   };
 
-  // OpenAI SSE Streaming Compatibility (for Cherry Studio / ChatBox / NextChat / Cursor)
+  // OpenAI SSE Streaming Compatibility (for Cherry Studio / ChatBox / NextChat / Cursor / Cline)
   if (body?.stream === true) {
     const chunks = [];
     const text = result.text || "";
     const step = 48;
+    if (result.reasoningContent) {
+      for (let i = 0; i < result.reasoningContent.length; i += step) {
+        chunks.push(
+          "data: " +
+            JSON.stringify({
+              id: completionId,
+              object: "chat.completion.chunk",
+              created,
+              model: modelCfg.id,
+              choices: [
+                {
+                  index: 0,
+                  delta:
+                    i === 0
+                      ? { role: "assistant", reasoning_content: result.reasoningContent.slice(i, i + step) }
+                      : { reasoning_content: result.reasoningContent.slice(i, i + step) },
+                  finish_reason: null,
+                },
+              ],
+            }) +
+            "\n\n"
+        );
+      }
+    }
     for (let i = 0; i < text.length; i += step) {
       chunks.push(
         "data: " +
@@ -716,7 +1579,29 @@ export async function handleChatCompletions({ request, env }) {
             object: "chat.completion.chunk",
             created,
             model: modelCfg.id,
-            choices: [{ index: 0, delta: i === 0 ? { role: "assistant", content: text.slice(i, i + step) } : { content: text.slice(i, i + step) }, finish_reason: null }],
+            choices: [
+              {
+                index: 0,
+                delta:
+                  i === 0 && !result.reasoningContent
+                    ? { role: "assistant", content: text.slice(i, i + step) }
+                    : { content: text.slice(i, i + step) },
+                finish_reason: null,
+              },
+            ],
+          }) +
+          "\n\n"
+      );
+    }
+    if (result.toolCalls) {
+      chunks.push(
+        "data: " +
+          JSON.stringify({
+            id: completionId,
+            object: "chat.completion.chunk",
+            created,
+            model: modelCfg.id,
+            choices: [{ index: 0, delta: { tool_calls: result.toolCalls }, finish_reason: null }],
           }) +
           "\n\n"
       );
@@ -728,7 +1613,7 @@ export async function handleChatCompletions({ request, env }) {
           object: "chat.completion.chunk",
           created,
           model: modelCfg.id,
-          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+          choices: [{ index: 0, delta: {}, finish_reason: result.finishReason || "stop" }],
           usage,
           billing,
         }) +
@@ -744,6 +1629,10 @@ export async function handleChatCompletions({ request, env }) {
     });
   }
 
+  const responseMessage = { role: "assistant", content: result.text };
+  if (result.reasoningContent) responseMessage.reasoning_content = result.reasoningContent;
+  if (result.toolCalls) responseMessage.tool_calls = result.toolCalls;
+
   return keyJson({
     id: completionId,
     object: "chat.completion",
@@ -752,8 +1641,8 @@ export async function handleChatCompletions({ request, env }) {
     choices: [
       {
         index: 0,
-        message: { role: "assistant", content: result.text },
-        finish_reason: "stop",
+        message: responseMessage,
+        finish_reason: result.finishReason || "stop",
       },
     ],
     usage,

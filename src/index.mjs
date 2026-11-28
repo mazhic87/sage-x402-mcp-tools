@@ -374,9 +374,16 @@ export default {
         ok: true,
         status: "healthy",
         service: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
-        version: env.SERVICE_VERSION || "5.0.0",
+        version: env.SERVICE_VERSION || "5.2.0",
         ai_binding: Boolean(env.AI),
         mcp_server: `${origin}/mcp`,
+        frontier_groups: {
+          claude_ccmax: Boolean((env.HHAPI_KEY_CCMAX || "").trim()),
+          gpt_value: Boolean((env.HHAPI_KEY_GPT_VALUE || "").trim()),
+          gpt_stable: Boolean((env.HHAPI_KEY_GPT_STABLE || "").trim()),
+          gpt_official: Boolean((env.HHAPI_KEY_GPT_OFFICIAL || "").trim()),
+          gemini: Boolean((env.HHAPI_KEY_GEMINI || "").trim()),
+        },
         premium_providers: {
           tavily: Boolean((env.TAVILY_API_KEY || "").trim()),
           exa: Boolean((env.EXA_API_KEY || "").trim()),

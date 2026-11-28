@@ -40,10 +40,30 @@ function createMockD1() {
             topups.set(tx_hash, { tx_hash, key_id, from_address, amount_micros, method: sql.includes("x402_topup") ? "x402_topup" : "onchain_tx", created_at });
             return { success: true };
           }
+          if (sql.startsWith("UPDATE api_keys SET balance_micros = balance_micros - ? WHERE id = ? AND enabled = 1 AND balance_micros >= ?")) {
+            const [hold, id, minBal] = binds;
+            const r = apiKeys.get(id);
+            if (!r || r.enabled !== 1 || r.balance_micros < minBal) {
+              return { success: true, meta: { changes: 0 } };
+            }
+            r.balance_micros -= hold;
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE api_keys SET balance_micros = balance_micros + ?, used_micros = used_micros + ?")) {
+            const [refund, actual, p, c, now, id] = binds;
+            const r = apiKeys.get(id);
+            r.balance_micros += refund;
+            r.used_micros += actual;
+            r.prompt_tokens_total += p;
+            r.completion_tokens_total += c;
+            r.request_count += 1;
+            r.last_used_at = now;
+            return { success: true, meta: { changes: 1 } };
+          }
           if (sql.startsWith("UPDATE api_keys SET balance_micros = balance_micros + ?")) {
             const [amt, id] = binds;
             apiKeys.get(id).balance_micros += amt;
-            return { success: true };
+            return { success: true, meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE api_keys SET balance_micros = MAX(0, balance_micros - ?)")) {
             const [cost1, cost2, p, c, now, id] = binds;
@@ -54,7 +74,7 @@ function createMockD1() {
             r.completion_tokens_total += c;
             r.request_count += 1;
             r.last_used_at = now;
-            return { success: true };
+            return { success: true, meta: { changes: 1 } };
           }
           if (sql.startsWith("INSERT INTO usage_logs")) {
             const [key_id, endpoint, model, prompt_tokens, completion_tokens, total_tokens, cost_micros, latency_ms, status, created_at] = binds;
@@ -252,7 +272,153 @@ async function main() {
   );
   assert.equal(disRes.status, 403);
 
-  console.log("ALL_9_KEYS_AND_PER_TOKEN_BILLING_TESTS_PASSED");
+  // 10. Frontier 5-group catalog, exact routing, atomic pre-hold anti-overdraft, 502 refund & race safety
+  const frontierEnv = {
+    ...env,
+    HHAPI_KEY_CCMAX: "test-ccmax-secret",
+    HHAPI_KEY_GPT_STABLE: "test-gpt-stable-secret",
+    HHAPI_KEY_GPT_VALUE: "test-gpt-value-secret",
+    HHAPI_KEY_GPT_OFFICIAL: "test-gpt-official-secret",
+    HHAPI_KEY_GEMINI: "test-gemini-secret",
+  };
+
+  const fullModRes = await worker.fetch(new Request("https://sage-x402-tools.sage-ibis.workers.dev/v1/models"), frontierEnv);
+  assert.equal(fullModRes.status, 200);
+  const fullMods = await fullModRes.json();
+  assert.equal(fullMods.groups.length, 6);
+  assert.equal(fullMods.data.length, 33);
+
+  // Re-enable test key & set balance to $0.0005 -> calling claude-fable-5 MUST 402 BEFORE touching upstream!
+  await worker.fetch(
+    new Request("https://sage-x402-tools.sage-ibis.workers.dev/v1/keys/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${created.api_key}` },
+      body: JSON.stringify({ enabled: true }),
+    }),
+    frontierEnv
+  );
+  db._apiKeys.get(created.id).balance_micros = 500; // $0.0005
+
+  const origFetch = globalThis.fetch;
+  const upstreamCalls = [];
+  let forceUpstreamFail = false;
+  let upstreamDelayMs = 0;
+
+  globalThis.fetch = async (url, init = {}) => {
+    const auth = init?.headers?.Authorization || "";
+    const parsedBody = init?.body ? JSON.parse(init.body) : {};
+    upstreamCalls.push({ url: String(url), auth, model: parsedBody.model, max_tokens: parsedBody.max_tokens });
+    if (upstreamDelayMs > 0) await new Promise((r) => setTimeout(r, upstreamDelayMs));
+    if (forceUpstreamFail) {
+      return new Response("upstream boom", { status: 502 });
+    }
+    return new Response(
+      JSON.stringify({
+        choices: [{ message: { role: "assistant", content: `ok:${parsedBody.model}` }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 200, completion_tokens: 100 },
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } }
+    );
+  };
+
+  try {
+    // 10a. Overdraft blocked pre-call (0 upstream calls)
+    const tooPoor = await worker.fetch(
+      new Request("https://sage-x402-tools.sage-ibis.workers.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${created.api_key}` },
+        body: JSON.stringify({ model: "claude-fable-5", messages: [{ role: "user", content: "hi" }] }),
+      }),
+      frontierEnv
+    );
+    assert.equal(tooPoor.status, 402);
+    assert.equal(upstreamCalls.length, 0);
+
+    // 10b. Verify all 5 groups route to their exact dedicated secret & exact upstream model + refund unused pre-hold
+    db._apiKeys.get(created.id).balance_micros = 500_000; // $0.500000
+    const groupChecks = [
+      ["claude-sonnet-5-5", "Bearer test-ccmax-secret", "claude-sonnet-5-5"],
+      ["gpt-6.2-astra", "Bearer test-gpt-value-secret", "gpt-6.2-astra"],
+      ["gpt-pro/gpt-6-astra", "Bearer test-gpt-stable-secret", "gpt-6-astra"],
+      ["gpt-official/gpt-6-astra", "Bearer test-gpt-official-secret", "gpt-6-astra"],
+      ["gemini-4-argon", "Bearer test-gemini-secret", "gemini-4-argon"],
+    ];
+    for (const [reqModel, expectedAuth, expectedUpstream] of groupChecks) {
+      const beforeBal = db._apiKeys.get(created.id).balance_micros;
+      const r = await worker.fetch(
+        new Request("https://sage-x402-tools.sage-ibis.workers.dev/v1/chat/completions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${created.api_key}` },
+          body: JSON.stringify({ model: reqModel, max_tokens: 256, messages: [{ role: "user", content: "ping" }] }),
+        }),
+        frontierEnv
+      );
+      assert.equal(r.status, 200, `failed for ${reqModel}`);
+      const j = await r.json();
+      assert.equal(j.choices[0].message.content, `ok:${expectedUpstream}`);
+      const lastCall = upstreamCalls[upstreamCalls.length - 1];
+      assert.equal(lastCall.auth, expectedAuth);
+      assert.equal(lastCall.model, expectedUpstream);
+      const afterBal = db._apiKeys.get(created.id).balance_micros;
+      assert.equal(beforeBal - afterBal, j.billing.cost_micros, `exact refund mismatch on ${reqModel}`);
+    }
+
+    // 10c. Upstream 502 error -> 100% hold refunded!
+    forceUpstreamFail = true;
+    const preFailBal = db._apiKeys.get(created.id).balance_micros;
+    const failRes = await worker.fetch(
+      new Request("https://sage-x402-tools.sage-ibis.workers.dev/v1/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${created.api_key}` },
+        body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 256, messages: [{ role: "user", content: "ping" }] }),
+      }),
+      frontierEnv
+    );
+    assert.equal(failRes.status, 502);
+    assert.equal(db._apiKeys.get(created.id).balance_micros, preFailBal);
+    const failJson = await failRes.json();
+    assert.ok(!JSON.stringify(failJson).includes("hhapi"), "must not leak upstream domain");
+
+    // 10d. Concurrent burst race attack on tight balance -> NEVER overdrafts!
+    forceUpstreamFail = false;
+    upstreamDelayMs = 25;
+    db._apiKeys.get(created.id).balance_micros = 23_000; // $0.023 -> fits 1 full hold (~22,063 micros), leaves <$0.0019 min hold for any 2nd request
+    const burst = await Promise.all(
+      Array.from({ length: 5 }, () =>
+        worker.fetch(
+          new Request("https://sage-x402-tools.sage-ibis.workers.dev/v1/chat/completions", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${created.api_key}` },
+            body: JSON.stringify({ model: "claude-sonnet-5-5", max_tokens: 1024, messages: [{ role: "user", content: "race test" }] }),
+          }),
+          frontierEnv
+        )
+      )
+    );
+    const statuses = burst.map((r) => r.status);
+    assert.equal(statuses.filter((s) => s === 200).length, 1, `expected exactly 1 success in race burst, got ${JSON.stringify(statuses)}`);
+    assert.equal(statuses.filter((s) => s === 402).length, 4);
+    assert.ok(db._apiKeys.get(created.id).balance_micros >= 0);
+
+    // 10e. Verify 3 new Frontier x402 routes activate cleanly & return 402 challenges + sample 200
+    for (const p of ["/v1/llm/claude-sonnet", "/v1/llm/gpt-frontier", "/v1/llm/gemini-frontier"]) {
+      const sampleR = await worker.fetch(new Request(`https://sage-x402-tools.sage-ibis.workers.dev${p}/sample`), frontierEnv);
+      assert.equal(sampleR.status, 200);
+      const x402R = await worker.fetch(
+        new Request(`https://sage-x402-tools.sage-ibis.workers.dev${p}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt: "hello" }),
+        }),
+        frontierEnv
+      );
+      assert.equal(x402R.status, 402);
+    }
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  console.log("ALL_10_KEYS_FRONTIER_PREHOLD_AND_RACE_TESTS_PASSED");
 }
 
 main().catch((err) => {
