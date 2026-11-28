@@ -42,12 +42,73 @@ async function getSolanaFeePayer(facilitatorUrl) {
   return DEFAULT_PAYAI_SOLANA_FEE_PAYER;
 }
 
+function buildBazaarExtension(route) {
+  const bodySchema = route.inputSchema || { type: "object", properties: {} };
+  return {
+    bazaar: {
+      info: {
+        input: {
+          type: "http",
+          method: "POST",
+          bodyType: "json",
+          body: route.bazaarInput || {},
+        },
+        output: {
+          type: "json",
+          example: route.bazaarOutput || { ok: true },
+        },
+      },
+      schema: {
+        $schema: "https://json-schema.org/draft/2020-12/schema",
+        type: "object",
+        properties: {
+          input: {
+            type: "object",
+            properties: {
+              type: { type: "string", const: "http" },
+              method: { type: "string", enum: ["POST"] },
+              bodyType: { type: "string", enum: ["json"] },
+              body: bodySchema,
+            },
+            required: ["type", "method", "bodyType", "body"],
+          },
+        },
+        required: ["input"],
+      },
+    },
+  };
+}
+
+function buildV1OutputSchema(route) {
+  const props = route.inputSchema?.properties || {};
+  const requiredSet = new Set(route.inputSchema?.required || []);
+  const bodyFields = {};
+  for (const [k, v] of Object.entries(props)) {
+    bodyFields[k] = {
+      type: v.type || "string",
+      required: requiredSet.has(k),
+      description: v.description || k,
+    };
+  }
+  return {
+    input: {
+      type: "http",
+      method: "POST",
+      bodyType: "json",
+      bodyFields,
+      discoverable: true,
+    },
+    output: route.bazaarOutput || { ok: true },
+  };
+}
+
 export async function buildPaymentRequirements({ env, route, resourceUrl }) {
   const facilitatorUrl = (env.FACILITATOR_URL || "https://facilitator.payai.network").replace(/\/$/, "");
   const payToEvm = (env.PAY_TO_EVM || "").trim();
   const payToSol = (env.PAY_TO_SOLANA || "").trim();
   const acceptsV2 = [];
   const acceptsV1 = [];
+  const v1OutputSchema = buildV1OutputSchema(route);
 
   if (/^0x[a-fA-F0-9]{40}$/.test(payToEvm)) {
     acceptsV2.push({
@@ -69,6 +130,7 @@ export async function buildPaymentRequirements({ env, route, resourceUrl }) {
       payTo: payToEvm,
       maxTimeoutSeconds: 60,
       asset: BASE_USDC_ASSET,
+      outputSchema: v1OutputSchema,
       extra: { name: "USD Coin", version: "2" },
     });
   }
@@ -94,6 +156,7 @@ export async function buildPaymentRequirements({ env, route, resourceUrl }) {
       payTo: payToSol,
       maxTimeoutSeconds: 60,
       asset: SOLANA_USDC_ASSET,
+      outputSchema: v1OutputSchema,
       extra: { feePayer },
     });
   }
@@ -101,8 +164,9 @@ export async function buildPaymentRequirements({ env, route, resourceUrl }) {
   return { facilitatorUrl, acceptsV2, acceptsV1 };
 }
 
-export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage = "PAYMENT-SIGNATURE header is required" }) {
-  // Header carries strict x402 v2 spec (read by @x402/fetch & PayAPI Market v2 clients)
+export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage = "PAYMENT-SIGNATURE header is required", headOnly = false }) {
+  const extensions = buildBazaarExtension(route);
+  // Header carries strict x402 v2 + official PayAI / Coinbase Bazaar discovery spec
   const v2Payload = {
     x402Version: 2,
     error: errorMessage,
@@ -112,27 +176,23 @@ export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, erro
       description: `${route.description} Payment settles only after a 2xx response; invalid inputs are never charged.`,
       mimeType: "application/json",
       tags: route.tags || [],
+      iconUrl: "https://raw.githubusercontent.com/mazhic87/sage-x402-mcp-tools/main/icon.jpg",
     },
     accepts: acceptsV2,
-    extensions: {
-      bazaar: {
-        info: { input: route.bazaarInput, output: route.bazaarOutput },
-        schema: route.inputSchema,
-      },
-    },
+    extensions,
   };
 
-  // JSON body carries backwards-compatible x402 v1 spec (read by legacy x402-fetch v1 clients)
+  // JSON body carries backwards-compatible x402 v1 spec + Bazaar extensions
   const v1Body = {
     x402Version: 1,
     error: errorMessage,
     serviceName: route.name,
     priceUsd: route.priceUsd,
     accepts: acceptsV1,
-    extensions: v2Payload.extensions,
+    extensions,
   };
 
-  return new Response(JSON.stringify(v1Body, null, 2), {
+  return new Response(headOnly ? null : JSON.stringify(v1Body, null, 2), {
     status: 402,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
@@ -174,8 +234,8 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
   const sigV2 = request.headers.get("payment-signature");
   const sigV1 = request.headers.get("x-payment");
   const rawHeader = sigV2 || sigV1;
-  if (!rawHeader) {
-    return make402Response({ route, resourceUrl, acceptsV2, acceptsV1 });
+  if (!rawHeader || request.method === "HEAD") {
+    return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, headOnly: request.method === "HEAD" });
   }
 
   let paymentPayload;

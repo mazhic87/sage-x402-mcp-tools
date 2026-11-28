@@ -490,7 +490,7 @@ export default {
     }
 
     const route = activeRoutes[path];
-    if (route && (request.method === "POST" || request.method === "GET")) {
+    if (route && (request.method === "POST" || request.method === "GET" || request.method === "HEAD")) {
       return verifyAndSettleX402({
         request,
         env,
