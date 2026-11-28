@@ -1241,9 +1241,59 @@ function estimateWorstCaseInputTokens(messages) {
   return Math.ceil(textTokens * 1.35) + imageTokens + 128;
 }
 
+async function callGeminiNativeV1Beta(baseV1Url, upstreamKey, modelCfg, messages, maxTokens, opts) {
+  const rootBase = baseV1Url.replace(/\/v1\/?$/, "");
+  const sysParts = [];
+  const contents = [];
+  for (const m of messages) {
+    const txt = flattenMessageContent(m?.content);
+    if (m?.role === "system") {
+      if (txt) sysParts.push({ text: txt });
+    } else {
+      contents.push({
+        role: m?.role === "assistant" ? "model" : "user",
+        parts: [{ text: txt || " " }],
+      });
+    }
+  }
+  const body = {
+    contents: contents.length ? contents : [{ role: "user", parts: [{ text: "Hello" }] }],
+    generationConfig: { maxOutputTokens: maxTokens },
+  };
+  if (sysParts.length) body.systemInstruction = { parts: sysParts };
+  if (Number.isFinite(Number(opts.temperature))) body.generationConfig.temperature = Number(opts.temperature);
+
+  const r = await fetch(`${rootBase}/v1beta/models/${encodeURIComponent(modelCfg.upstreamModel)}:generateContent`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${upstreamKey}`,
+      "x-goog-api-key": upstreamKey,
+    },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(55000),
+  });
+  if (!r.ok) {
+    throw new Error(`Upstream model unavailable (HTTP ${r.status}, uncharged)`);
+  }
+  const j = await r.json();
+  const cand = j?.candidates?.[0] || {};
+  const parts = Array.isArray(cand?.content?.parts) ? cand.content.parts : [];
+  const text = parts.filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("").trim()
+    || parts.map((p) => p.text || "").join("").trim();
+  const reasoningContent = parts.filter((p) => p.thought && typeof p.text === "string").map((p) => p.text).join("").trim() || null;
+  const promptCharText = messages.map((m) => flattenMessageContent(m.content)).join("\n");
+  const rawPt = Number(j?.usageMetadata?.promptTokenCount);
+  const rawCt = Number(j?.usageMetadata?.candidatesTokenCount) + Number(j?.usageMetadata?.thoughtsTokenCount || 0);
+  const pt = Number.isFinite(rawPt) && rawPt > 0 ? rawPt : estimateTokensFromText(promptCharText);
+  const ct = Number.isFinite(rawCt) && rawCt > 0 ? rawCt : estimateTokensFromText(text);
+  return { text, reasoningContent, toolCalls: null, finishReason: "stop", promptTokens: pt, completionTokens: ct };
+}
+
 async function runTokenModelInference(modelCfg, messages, opts, env) {
   const maxTokens = Math.min(Math.max(Math.round(Number(opts.max_tokens) || 1024), 16), 8192);
-  const temperature = Number.isFinite(Number(opts.temperature)) ? Math.min(Math.max(Number(opts.temperature), 0), 1.5) : 0.6;
+  const hasExplicitTemp = opts.temperature !== undefined && opts.temperature !== null && Number.isFinite(Number(opts.temperature));
+  const temperature = hasExplicitTemp ? Math.min(Math.max(Number(opts.temperature), 0), 1.5) : 0.6;
   const promptCharText = messages.map((m) => flattenMessageContent(m.content)).join("\n");
 
   if (modelCfg.backend === "hhapi_relay") {
@@ -1258,10 +1308,11 @@ async function runTokenModelInference(modelCfg, messages, opts, env) {
       model: modelCfg.upstreamModel,
       messages,
       max_tokens: maxTokens,
-      temperature,
       stream: false,
     };
-    if (Number.isFinite(Number(opts.top_p))) payload.top_p = Number(opts.top_p);
+    // Claude 5/5.5 CCMAX rejects non-default temperature; only forward temperature when explicitly set on non-ccmax routes
+    if (hasExplicitTemp && modelCfg.group !== "claude-ccmax") payload.temperature = temperature;
+    if (Number.isFinite(Number(opts.top_p)) && modelCfg.group !== "claude-ccmax") payload.top_p = Number(opts.top_p);
     if (opts.stop !== undefined) payload.stop = opts.stop;
     if (Array.isArray(opts.tools) && opts.tools.length > 0) payload.tools = opts.tools;
     if (opts.tool_choice !== undefined) payload.tool_choice = opts.tool_choice;
@@ -1282,6 +1333,31 @@ async function runTokenModelInference(modelCfg, messages, opts, env) {
         });
         lastStatus = r.status;
         if (!r.ok) {
+          const errBody = await r.text().catch(() => "");
+          // Gemini native channel fallback when OpenAI adapter requires `contents`
+          if (r.status === 400 && modelCfg.group === "gemini" && /contents is required/i.test(errBody)) {
+            return await callGeminiNativeV1Beta(bases[i], upstreamKey, modelCfg, messages, maxTokens, opts);
+          }
+          // Retry once without temperature/top_p if model rejects non-default sampling params
+          if (r.status === 400 && /temperature|top_p/i.test(errBody) && (payload.temperature !== undefined || payload.top_p !== undefined)) {
+            delete payload.temperature;
+            delete payload.top_p;
+            const retryR = await fetch(`${bases[i]}/chat/completions`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: `Bearer ${upstreamKey}` },
+              body: JSON.stringify(payload),
+              signal: AbortSignal.timeout(55000),
+            });
+            if (retryR.ok) {
+              const rj = await retryR.json();
+              const rc = rj?.choices?.[0] || {};
+              const rm = rc.message || {};
+              const rText = typeof rm.content === "string" ? rm.content : flattenMessageContent(rm.content);
+              const rPt = Number(rj?.usage?.prompt_tokens ?? rj?.usage?.input_tokens) || estimateTokensFromText(promptCharText);
+              const rCt = Number(rj?.usage?.completion_tokens ?? rj?.usage?.output_tokens) || estimateTokensFromText(rText);
+              return { text: rText, reasoningContent: rm.reasoning_content || null, toolCalls: rm.tool_calls || null, finishReason: rc.finish_reason || "stop", promptTokens: rPt, completionTokens: rCt };
+            }
+          }
           const retryable = r.status === 502 || r.status === 503 || r.status === 504 || (r.status >= 520 && r.status <= 526);
           if (retryable && i === 0 && bases.length > 1) continue;
           throw new Error(`Upstream model unavailable (HTTP ${r.status}, uncharged)`);

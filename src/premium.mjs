@@ -578,7 +578,10 @@ async function callFrontierRelay(env, { secretEnv, model, maxInputChars, maxOutp
   }
 
   const maxTokens = clampInt(input.max_tokens, 32, maxOutputTokens, defaultOutputTokens);
-  const temperature = Number.isFinite(Number(input.temperature)) ? Math.min(Math.max(Number(input.temperature), 0), 1.5) : 0.4;
+  const reqBody = { model, messages, max_tokens: maxTokens, stream: false };
+  if (secretEnv !== "HHAPI_KEY_CCMAX" && input.temperature !== undefined && Number.isFinite(Number(input.temperature))) {
+    reqBody.temperature = Math.min(Math.max(Number(input.temperature), 0), 1.5);
+  }
   const primaryBase = String(env.HHAPI_BASE_URL || "https://hhapi.xyz/v1").replace(/\/+$/, "");
   const fallbackBase = String(env.HHAPI_FALLBACK_URL || "https://api.hhapi.xyz/v1").replace(/\/+$/, "");
   const bases = primaryBase === fallbackBase ? [primaryBase] : [primaryBase, fallbackBase];
@@ -590,7 +593,7 @@ async function callFrontierRelay(env, { secretEnv, model, maxInputChars, maxOutp
       const r = await fetch(`${bases[i]}/chat/completions`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
-        body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature, stream: false }),
+        body: JSON.stringify(reqBody),
         signal: AbortSignal.timeout(48000),
       });
       lastStatus = r.status;
