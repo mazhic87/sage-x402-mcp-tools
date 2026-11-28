@@ -78,7 +78,10 @@ export async function sendVerificationEmail(env, { to, code, purpose = "register
     try {
       const res = await fetch(env.EMAIL_WEBHOOK_URL, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "text/plain;charset=utf-8",
+          "User-Agent": "Mozilla/5.0",
+        },
         redirect: "follow",
         body: JSON.stringify({
           secret: env.EMAIL_WEBHOOK_SECRET || "",
