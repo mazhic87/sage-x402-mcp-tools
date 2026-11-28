@@ -8,6 +8,7 @@ function createFullMockD1() {
   const apiKeys = new Map();
   const topups = new Map();
   const redeemCodes = new Map();
+  const emailVerifs = [];
   const usageLogs = [];
   let logSeq = 1;
 
@@ -15,16 +16,40 @@ function createFullMockD1() {
     _users: users,
     _apiKeys: apiKeys,
     _redeemCodes: redeemCodes,
+    _emailVerifs: emailVerifs,
     _usageLogs: usageLogs,
     prepare(sql) {
       let binds = [];
       const stmt = {
         bind(...args) { binds = args; return stmt; },
         async run() {
+          if (sql.startsWith("INSERT INTO email_verifications")) {
+            const [id, email, purpose, code_hash, ip, expires_at, created_at] = binds;
+            emailVerifs.push({ id, email, purpose, code_hash, ip, attempts: 0, used: 0, expires_at, created_at });
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE email_verifications SET attempts = attempts + 1")) {
+            const row = emailVerifs.find((r) => r.id === binds[0]);
+            if (row) row.attempts += 1;
+            return { success: true, meta: { changes: row ? 1 : 0 } };
+          }
+          if (sql.startsWith("UPDATE email_verifications SET used = 1 WHERE id = ? AND used = 0 AND attempts < ?")) {
+            const [id, maxAtt] = binds;
+            const row = emailVerifs.find((r) => r.id === id);
+            if (!row || row.used !== 0 || row.attempts >= maxAtt) return { success: true, meta: { changes: 0 } };
+            row.used = 1;
+            return { success: true, meta: { changes: 1 } };
+          }
           if (sql.startsWith("INSERT INTO users")) {
-            const [id, username, password_hash, created_at, last_login_at] = binds;
-            for (const u of users.values()) if (u.username === username) throw new Error("UNIQUE users.username");
-            users.set(id, { id, username, password_hash, balance_micros: 0, used_micros: 0, created_at, last_login_at });
+            const [id, username, email, password_hash, created_at, last_login_at] = binds;
+            for (const u of users.values()) if (u.username === username || (email && u.email === email)) throw new Error("UNIQUE users.email");
+            users.set(id, { id, username, email, email_verified: 1, password_hash, balance_micros: 0, used_micros: 0, created_at, last_login_at });
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (sql.startsWith("UPDATE users SET password_hash = ?")) {
+            const [pwHash, email, now, id] = binds;
+            const u = users.get(id);
+            u.password_hash = pwHash; u.email = email; u.email_verified = 1; u.last_login_at = now;
             return { success: true, meta: { changes: 1 } };
           }
           if (sql.startsWith("UPDATE users SET last_login_at = ?")) {
@@ -59,6 +84,10 @@ function createFullMockD1() {
           if (sql.startsWith("INSERT INTO sessions")) {
             const [token_hash, user_id, expires_at, created_at] = binds;
             sessions.set(token_hash, { token_hash, user_id, expires_at, created_at });
+            return { success: true, meta: { changes: 1 } };
+          }
+          if (sql.startsWith("DELETE FROM sessions WHERE user_id = ?")) {
+            for (const [k, s] of sessions.entries()) if (s.user_id === binds[0]) sessions.delete(k);
             return { success: true, meta: { changes: 1 } };
           }
           if (sql.startsWith("DELETE FROM sessions")) {
@@ -137,6 +166,26 @@ function createFullMockD1() {
           throw new Error("Unhandled mock SQL run: " + sql);
         },
         async first() {
+          if (sql.includes("FROM email_verifications WHERE email = ? AND purpose = ? AND used = 0")) {
+            const matches = emailVerifs.filter((r) => r.email === binds[0] && r.purpose === binds[1] && r.used === 0);
+            return matches.length ? { ...matches[matches.length - 1] } : null;
+          }
+          if (sql.includes("SELECT COUNT(*) AS cnt FROM email_verifications WHERE email = ? AND created_at > ?")) {
+            const cnt = emailVerifs.filter((r) => r.email === binds[0] && r.created_at > binds[1]).length;
+            return { cnt };
+          }
+          if (sql.includes("SELECT COUNT(*) AS cnt FROM email_verifications WHERE ip = ? AND created_at > ?")) {
+            const cnt = emailVerifs.filter((r) => r.ip === binds[0] && r.created_at > binds[1]).length;
+            return { cnt };
+          }
+          if (sql.includes("SELECT created_at FROM email_verifications WHERE email = ? ORDER BY created_at DESC LIMIT 1")) {
+            const matches = emailVerifs.filter((r) => r.email === binds[0]);
+            return matches.length ? { created_at: matches[matches.length - 1].created_at } : null;
+          }
+          if (sql.includes("FROM users WHERE email = ? OR username = ?")) {
+            for (const u of users.values()) if (u.email === binds[0] || u.username === binds[1]) return { ...u };
+            return null;
+          }
           if (sql.includes("FROM users WHERE username = ?")) {
             for (const u of users.values()) if (u.username === binds[0]) return { ...u };
             return null;
@@ -196,6 +245,8 @@ async function main() {
   const env = {
     DB: db,
     ADMIN_SECRET: "test-admin-secret-999",
+    EMAIL_WEBHOOK_URL: "https://script.google.com/macros/s/test-mock/exec",
+    EMAIL_WEBHOOK_SECRET: "test-mail-secret-123",
     PAY_TO_EVM: "0x9552e7d327499a5cfcf3b250bab908da447a2666",
     PAY_TO_SOLANA: "GswD6zmVCTcjLVkgCzCTP9JgehARqhBfMQbTcdzLShet",
     HHAPI_KEY_CCMAX: "test-ccmax-secret",
@@ -203,22 +254,82 @@ async function main() {
   };
   const base = "https://sage-x402-tools.sage-ibis.workers.dev";
 
-  // 1. Register + Login + Multi-key management
+  // Capture emails sent via webhook during test
+  const sentEmails = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init = {}) => {
+    if (String(url).startsWith("https://script.google.com/macros/s/test-mock/exec")) {
+      const payload = JSON.parse(init.body || "{}");
+      assert.equal(payload.secret, env.EMAIL_WEBHOOK_SECRET);
+      sentEmails.push(payload);
+      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    return realFetch(url, init);
+  };
+
+  // 1a. Reject SQLi / invalid email & missing code
+  const sqliR = await worker.fetch(new Request(`${base}/v1/auth/send-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "a' OR '1'='1@evil.com" }),
+  }), env);
+  assert.equal(sqliR.status, 400);
+
+  const noCodeR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
+  }), env);
+  assert.equal(noCodeR.status, 400);
+
+  // 1b. Send 6-digit email verification code + verify 60s cooldown (429)
+  const send1 = await worker.fetch(new Request(`${base}/v1/auth/send-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "cf-connecting-ip": "1.2.3.4" },
+    body: JSON.stringify({ email: "Alice@Example.com", purpose: "register", lang: "zh" }),
+  }), env);
+  assert.equal(send1.status, 200);
+  const send1J = await send1.json();
+  assert.equal(send1J.provider, "gmail_apps_script");
+  assert.equal(sentEmails.length, 1);
+  const codeMatch = sentEmails[0].text.match(/\b(\d{6})\b/);
+  assert.ok(codeMatch, "email must contain 6-digit OTP");
+  const otp1 = codeMatch[1];
+
+  const cooldownR = await worker.fetch(new Request(`${base}/v1/auth/send-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "cf-connecting-ip": "1.2.3.4" },
+    body: JSON.stringify({ email: "alice@example.com", purpose: "register" }),
+  }), env);
+  assert.equal(cooldownR.status, 429);
+
+  // Wrong OTP increments attempts
+  const badOtpR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", code: otp1 === "000000" ? "111111" : "000000", password: "password123" }),
+  }), env);
+  assert.equal(badOtpR.status, 400);
+  assert.equal(db._emailVerifs[0].attempts, 1);
+
+  // 1c. Register with valid email OTP -> 201 + default key + verified flag
   const regR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "alice_dev", password: "password123" }),
+    body: JSON.stringify({ email: "alice@example.com", code: otp1, password: "password123" }),
   }), env);
   assert.equal(regR.status, 201);
   const reg = await regR.json();
   assert.ok(reg.session_token.startsWith("sgs_"));
   assert.ok(reg.default_key.api_key.startsWith("sk-sage-"));
+  assert.equal(reg.user.email, "alice@example.com");
+  assert.equal(reg.user.email_verified, true);
 
   // Duplicate register rejected 409
   const dupR = await worker.fetch(new Request(`${base}/v1/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "Alice_Dev", password: "password123" }),
+    body: JSON.stringify({ email: "Alice@Example.com", code: otp1, password: "password123" }),
   }), env);
   assert.equal(dupR.status, 409);
 
@@ -226,18 +337,44 @@ async function main() {
   const badLog = await worker.fetch(new Request(`${base}/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "alice_dev", password: "wrong" }),
+    body: JSON.stringify({ email: "alice@example.com", password: "wrong" }),
   }), env);
   assert.equal(badLog.status, 401);
 
   const okLog = await worker.fetch(new Request(`${base}/v1/auth/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ username: "alice_dev", password: "password123" }),
+    body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
   }), env);
   assert.equal(okLog.status, 200);
   const login = await okLog.json();
   assert.equal(login.keys.length, 1);
+
+  // 1d. Password reset via email OTP (backdate prior verification to bypass cooldown in test)
+  db._emailVerifs[0].created_at = new Date(Date.now() - 120_000).toISOString();
+  const sendReset = await worker.fetch(new Request(`${base}/v1/auth/send-code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", purpose: "reset", lang: "en" }),
+  }), env);
+  assert.equal(sendReset.status, 200);
+  const resetOtp = sentEmails[1].text.match(/\b(\d{6})\b/)[1];
+  const resetR = await worker.fetch(new Request(`${base}/v1/auth/reset-password`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", code: resetOtp, new_password: "NewPassword456!" }),
+  }), env);
+  assert.equal(resetR.status, 200);
+  const resetJ = await resetR.json();
+  // Old password rejected, new password works, new session works
+  const oldPwLog = await worker.fetch(new Request(`${base}/v1/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", password: "password123" }),
+  }), env);
+  assert.equal(oldPwLog.status, 401);
+  login.session_token = resetJ.session_token;
+  globalThis.fetch = realFetch;
 
   // Create a 2nd key under same account (shares account wallet!)
   const k2R = await worker.fetch(new Request(`${base}/v1/auth/keys/create`, {

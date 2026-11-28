@@ -26,6 +26,183 @@ const SOLANA_RPCS = [
 ];
 const SESSION_TTL_MS = 30 * 24 * 3600 * 1000; // 30 days
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // unambiguous charset (no 0/O/1/I)
+const OTP_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const OTP_COOLDOWN_MS = 60 * 1000; // 60 seconds between sends per email
+const OTP_MAX_ATTEMPTS = 5;
+const OTP_EMAIL_HOURLY_LIMIT = 5;
+const OTP_IP_HOURLY_LIMIT = 15;
+const EMAIL_RE = /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+
+function normalizeEmail(raw) {
+  const e = String(raw || "").trim().toLowerCase();
+  if (!e || e.length > 120 || !EMAIL_RE.test(e)) return null;
+  return e;
+}
+
+function getClientIp(request) {
+  const raw = request.headers.get("cf-connecting-ip") || (request.headers.get("x-forwarded-for") || "").split(",")[0] || "";
+  return String(raw).trim().slice(0, 64);
+}
+
+function generateSixDigitCode() {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return String(100000 + (buf[0] % 900000));
+}
+
+async function hashOtp(email, purpose, code) {
+  return sha256Hex(`otp:${email}:${purpose}:${code}`);
+}
+
+export async function sendVerificationEmail(env, { to, code, purpose = "register", lang = "zh" }) {
+  const isReset = purpose === "reset";
+  const isZh = String(lang || "zh").toLowerCase().startsWith("zh");
+  const subject = isReset
+    ? (isZh ? `[Sage AI] 密码重置验证码：${code}` : `[Sage AI] Password Reset Code: ${code}`)
+    : (isZh ? `[Sage AI] 注册验证码：${code}` : `[Sage AI] Verification Code: ${code}`);
+  const actionZh = isReset ? "重置密码" : "注册账号";
+  const actionEn = isReset ? "reset your password" : "complete your registration";
+  const text = isZh
+    ? `你好，\n\n你正在 Sage AI Frontier Gateway ${actionZh}，你的 6 位邮箱验证码为：\n\n${code}\n\n验证码 10 分钟内有效，请勿泄露给他人。如非本人操作，请忽略此邮件。\n\n— Sage AI Gateway`
+    : `Hello,\n\nUse this 6-digit verification code to ${actionEn} on Sage AI Frontier Gateway:\n\n${code}\n\nThis code expires in 10 minutes. If you did not request this, you can safely ignore this email.\n\n— Sage AI Gateway`;
+  const html = `<!doctype html><html><body style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0f172a;color:#e2e8f0;padding:28px;">
+<div style="max-width:480px;margin:0 auto;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:28px;">
+  <div style="font-size:18px;font-weight:700;color:#38bdf8;margin-bottom:10px;">Sage AI Frontier Gateway</div>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 16px;">${isZh ? `你正在进行<strong>${actionZh}</strong>操作，请在页面输入以下 6 位验证码：` : `Use the 6-digit code below to <strong>${actionEn}</strong>:`}</p>
+  <div style="font-size:32px;font-weight:800;letter-spacing:8px;text-align:center;background:#0f172a;color:#34d399;border:1px dashed #38bdf8;border-radius:10px;padding:16px 12px;margin:16px 0;font-family:monospace;">${code}</div>
+  <p style="font-size:12.5px;color:#94a3b8;line-height:1.6;margin:16px 0 0;">${isZh ? "验证码 10 分钟内有效，单次使用后即刻失效。切勿将验证码告知任何人。" : "Expires in 10 minutes and can only be used once. Never share this code."}</p>
+</div></body></html>`;
+
+  // Priority 1: Google Apps Script Webhook (free Gmail 100/day, zero custom domain needed)
+  if (env?.EMAIL_WEBHOOK_URL) {
+    try {
+      const res = await fetch(env.EMAIL_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        redirect: "follow",
+        body: JSON.stringify({
+          secret: env.EMAIL_WEBHOOK_SECRET || "",
+          to,
+          subject,
+          text,
+          html,
+        }),
+      });
+      const bodyText = await res.text();
+      let parsed = null;
+      try { parsed = JSON.parse(bodyText); } catch {}
+      if (res.ok && (parsed?.ok === true || parsed?.status === "success")) {
+        return { ok: true, provider: "gmail_apps_script" };
+      }
+      return {
+        ok: false,
+        error: parsed?.error || `Email webhook returned HTTP ${res.status}: ${bodyText.slice(0, 160)}`,
+      };
+    } catch (err) {
+      return { ok: false, error: `Email webhook network error: ${String(err?.message || err)}` };
+    }
+  }
+
+  // Priority 2: Brevo Free REST API (300/day, zero custom domain needed)
+  if (env?.BREVO_API_KEY && env?.EMAIL_FROM) {
+    try {
+      const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+        method: "POST",
+        headers: {
+          "Accept": "application/json",
+          "Content-Type": "application/json",
+          "api-key": env.BREVO_API_KEY,
+        },
+        body: JSON.stringify({
+          sender: { name: "Sage AI Gateway", email: env.EMAIL_FROM },
+          to: [{ email: to }],
+          subject,
+          textContent: text,
+          htmlContent: html,
+        }),
+      });
+      if (res.ok) return { ok: true, provider: "brevo" };
+      const errTxt = await res.text();
+      return { ok: false, error: `Brevo HTTP ${res.status}: ${errTxt.slice(0, 160)}` };
+    } catch (err) {
+      return { ok: false, error: `Brevo error: ${String(err?.message || err)}` };
+    }
+  }
+
+  // Priority 3: Resend REST API (custom domain)
+  if (env?.RESEND_API_KEY && env?.EMAIL_FROM) {
+    try {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${env.RESEND_API_KEY}`,
+        },
+        body: JSON.stringify({
+          from: env.EMAIL_FROM,
+          to: [to],
+          subject,
+          text,
+          html,
+        }),
+      });
+      if (res.ok) return { ok: true, provider: "resend" };
+      const errTxt = await res.text();
+      return { ok: false, error: `Resend HTTP ${res.status}: ${errTxt.slice(0, 160)}` };
+    } catch (err) {
+      return { ok: false, error: `Resend error: ${String(err?.message || err)}` };
+    }
+  }
+
+  return {
+    ok: false,
+    notConfigured: true,
+    error: "Email verification sender is not activated yet. Admin must set EMAIL_WEBHOOK_URL (Gmail Apps Script), BREVO_API_KEY, or RESEND_API_KEY.",
+  };
+}
+
+async function verifyAndConsumeEmailCode(env, email, purpose, rawCode) {
+  const code = String(rawCode || "").trim();
+  if (!/^\d{6}$/.test(code)) {
+    return { ok: false, status: 400, code: "invalid_code_format", message: "Enter the 6-digit verification code sent to your email." };
+  }
+  const row = await env.DB.prepare(
+    "SELECT id, code_hash, attempts, used, expires_at FROM email_verifications WHERE email = ? AND purpose = ? AND used = 0 ORDER BY created_at DESC LIMIT 1"
+  )
+    .bind(email, purpose)
+    .first();
+  if (!row || new Date(row.expires_at).getTime() <= Date.now()) {
+    return { ok: false, status: 400, code: "invalid_or_expired_code", message: "Verification code is invalid or expired. Please request a new code." };
+  }
+  const attempts = Number(row.attempts || 0);
+  if (attempts >= OTP_MAX_ATTEMPTS) {
+    return { ok: false, status: 429, code: "too_many_attempts", message: "Too many wrong attempts. Please request a new verification code." };
+  }
+  const expectedHash = await hashOtp(email, purpose, code);
+  if (!timingSafeEqualStr(expectedHash, row.code_hash)) {
+    await env.DB.prepare("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?")
+      .bind(row.id)
+      .run();
+    const left = Math.max(0, OTP_MAX_ATTEMPTS - attempts - 1);
+    return {
+      ok: false,
+      status: 400,
+      code: "wrong_code",
+      message: left > 0
+        ? `Incorrect verification code (${left} attempts left).`
+        : "Too many wrong attempts. Please request a new verification code.",
+    };
+  }
+  const consumed = await env.DB.prepare(
+    "UPDATE email_verifications SET used = 1 WHERE id = ? AND used = 0 AND attempts < ?"
+  )
+    .bind(row.id, OTP_MAX_ATTEMPTS)
+    .run();
+  if (Number(consumed?.meta?.changes || 0) !== 1) {
+    return { ok: false, status: 409, code: "code_already_used", message: "Verification code has already been used." };
+  }
+  return { ok: true };
+}
 
 function randomBytes(n) {
   const arr = new Uint8Array(n);
@@ -147,7 +324,7 @@ export async function lookupSessionUser(env, request) {
     return null;
   }
   const user = await env.DB.prepare(
-    "SELECT id, username, balance_micros, used_micros, created_at, last_login_at FROM users WHERE id = ?"
+    "SELECT id, username, email, email_verified, balance_micros, used_micros, created_at, last_login_at FROM users WHERE id = ?"
   )
     .bind(sess.user_id)
     .first();
@@ -186,6 +363,8 @@ function formatUserOut(user) {
   return {
     id: user.id,
     username: user.username,
+    email: user.email || (EMAIL_RE.test(String(user.username || "")) ? user.username : null),
+    email_verified: Boolean(user.email_verified),
     balance_micros: Number(user.balance_micros || 0),
     balance_usd: microsToUsdStr(user.balance_micros),
     used_micros: Number(user.used_micros || 0),
@@ -196,27 +375,129 @@ function formatUserOut(user) {
 }
 
 // =========================================================================
-// 1. Account Registration, Login & Multi-Key Management (/v1/auth/*)
+// 1. Account Registration (Email OTP), Login, Password Reset & Multi-Key (/v1/auth/*)
 // =========================================================================
 export async function handleAuthRoutes({ request, env, path, origin }) {
   if (!env?.DB) return apiErr("Database unavailable", "server_error", "db_unavailable", 503);
 
-  // POST /v1/auth/register { username, password }
+  // POST /v1/auth/send-code { email, purpose?: "register" | "reset", lang?: "zh" | "en" }
+  if (path === "/v1/auth/send-code" && request.method === "POST") {
+    let body = {};
+    try { body = await request.json(); } catch {}
+    const email = normalizeEmail(body?.email);
+    if (!email) {
+      return apiErr("Please provide a valid email address.", "invalid_request_error", "invalid_email", 400);
+    }
+    const purpose = body?.purpose === "reset" ? "reset" : "register";
+    const lang = String(body?.lang || "zh").slice(0, 10);
+
+    const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ? OR username = ?")
+      .bind(email, email)
+      .first();
+    if (purpose === "register" && existing) {
+      return apiErr("This email is already registered. Please sign in instead.", "invalid_request_error", "email_taken", 409);
+    }
+    if (purpose === "reset" && !existing) {
+      return apiErr("No account found for this email address.", "invalid_request_error", "email_not_found", 404);
+    }
+
+    const nowMs = Date.now();
+    const ip = getClientIp(request);
+    const lastRow = await env.DB.prepare(
+      "SELECT created_at FROM email_verifications WHERE email = ? ORDER BY created_at DESC LIMIT 1"
+    )
+      .bind(email)
+      .first();
+    if (lastRow) {
+      const elapsed = nowMs - new Date(lastRow.created_at).getTime();
+      if (elapsed >= 0 && elapsed < OTP_COOLDOWN_MS) {
+        const retrySec = Math.max(1, Math.ceil((OTP_COOLDOWN_MS - elapsed) / 1000));
+        return jsonRes({
+          error: {
+            message: `Please wait ${retrySec}s before requesting another verification code.`,
+            type: "rate_limit_error",
+            code: "cooldown_active",
+            retry_after_sec: retrySec,
+          },
+        }, 429);
+      }
+    }
+
+    const hourAgoIso = new Date(nowMs - 3600 * 1000).toISOString();
+    const emailCntRow = await env.DB.prepare(
+      "SELECT COUNT(*) AS cnt FROM email_verifications WHERE email = ? AND created_at > ?"
+    )
+      .bind(email, hourAgoIso)
+      .first();
+    if (Number(emailCntRow?.cnt || 0) >= OTP_EMAIL_HOURLY_LIMIT) {
+      return apiErr("Too many verification emails sent to this address. Try again in 1 hour.", "rate_limit_error", "email_rate_limit", 429);
+    }
+    if (ip) {
+      const ipCntRow = await env.DB.prepare(
+        "SELECT COUNT(*) AS cnt FROM email_verifications WHERE ip = ? AND created_at > ?"
+      )
+        .bind(ip, hourAgoIso)
+        .first();
+      if (Number(ipCntRow?.cnt || 0) >= OTP_IP_HOURLY_LIMIT) {
+        return apiErr("Too many verification requests from this IP. Try again later.", "rate_limit_error", "ip_rate_limit", 429);
+      }
+    }
+
+    const code = generateSixDigitCode();
+    const sent = await sendVerificationEmail(env, { to: email, code, purpose, lang });
+    if (!sent.ok) {
+      return apiErr(
+        sent.error || "Failed to send verification email",
+        "server_error",
+        sent.notConfigured ? "email_provider_not_configured" : "email_send_failed",
+        503
+      );
+    }
+
+    const id = "ev_" + randomHex(8);
+    const codeHash = await hashOtp(email, purpose, code);
+    const nowIso = new Date(nowMs).toISOString();
+    const expiresIso = new Date(nowMs + OTP_TTL_MS).toISOString();
+    await env.DB.prepare(
+      "INSERT INTO email_verifications (id, email, purpose, code_hash, ip, attempts, used, expires_at, created_at) VALUES (?, ?, ?, ?, ?, 0, 0, ?, ?)"
+    )
+      .bind(id, email, purpose, codeHash, ip, expiresIso, nowIso)
+      .run();
+
+    return jsonRes({
+      ok: true,
+      email,
+      purpose,
+      expires_in_sec: Math.floor(OTP_TTL_MS / 1000),
+      cooldown_sec: Math.floor(OTP_COOLDOWN_MS / 1000),
+      provider: sent.provider,
+    });
+  }
+
+  // POST /v1/auth/register { email, code, password }
   if (path === "/v1/auth/register" && request.method === "POST") {
     let body = {};
     try { body = await request.json(); } catch {}
-    const username = String(body?.username || "").trim().toLowerCase();
+    const email = normalizeEmail(body?.email || body?.username);
     const password = String(body?.password || "");
-    if (!/^[a-z0-9._@-]{3,48}$/.test(username)) {
-      return apiErr("Username must be 3-48 chars (letters, numbers, ., _, -, @)", "invalid_request_error", "invalid_username", 400);
+    const code = String(body?.code || "").trim();
+    if (!email) {
+      return apiErr("Please provide a valid email address.", "invalid_request_error", "invalid_email", 400);
     }
     if (password.length < 6 || password.length > 128) {
       return apiErr("Password must be 6-128 characters", "invalid_request_error", "invalid_password", 400);
     }
 
-    const existing = await env.DB.prepare("SELECT id FROM users WHERE username = ?").bind(username).first();
+    const existing = await env.DB.prepare("SELECT id FROM users WHERE email = ? OR username = ?")
+      .bind(email, email)
+      .first();
     if (existing) {
-      return apiErr("Username already registered. Please sign in instead.", "invalid_request_error", "username_taken", 409);
+      return apiErr("This email is already registered. Please sign in instead.", "invalid_request_error", "email_taken", 409);
+    }
+
+    const verified = await verifyAndConsumeEmailCode(env, email, "register", code);
+    if (!verified.ok) {
+      return apiErr(verified.message, "invalid_request_error", verified.code, verified.status);
     }
 
     const userId = "usr_" + randomHex(8);
@@ -224,12 +505,12 @@ export async function handleAuthRoutes({ request, env, path, origin }) {
     const now = new Date().toISOString();
     try {
       await env.DB.prepare(
-        "INSERT INTO users (id, username, password_hash, balance_micros, used_micros, created_at, last_login_at) VALUES (?, ?, ?, 0, 0, ?, ?)"
+        "INSERT INTO users (id, username, email, email_verified, password_hash, balance_micros, used_micros, created_at, last_login_at) VALUES (?, ?, ?, 1, ?, 0, 0, ?, ?)"
       )
-        .bind(userId, username, pwHash, now, now)
+        .bind(userId, email, email, pwHash, now, now)
         .run();
     } catch {
-      return apiErr("Username already registered", "invalid_request_error", "username_taken", 409);
+      return apiErr("This email is already registered", "invalid_request_error", "email_taken", 409);
     }
 
     const sess = await createSession(env, userId);
@@ -238,28 +519,72 @@ export async function handleAuthRoutes({ request, env, path, origin }) {
       ok: true,
       session_token: sess.token,
       expires_at: sess.expires_at,
-      user: formatUserOut({ id: userId, username, balance_micros: 0, used_micros: 0, created_at: now, last_login_at: now }),
+      user: formatUserOut({ id: userId, username: email, email, email_verified: 1, balance_micros: 0, used_micros: 0, created_at: now, last_login_at: now }),
       default_key: { ...defaultKey, base_url: `${origin}/v1`, anthropic_base_url: origin },
     }, 201);
   }
 
-  // POST /v1/auth/login { username, password }
-  if (path === "/v1/auth/login" && request.method === "POST") {
+  // POST /v1/auth/reset-password { email, code, new_password }
+  if (path === "/v1/auth/reset-password" && request.method === "POST") {
     let body = {};
     try { body = await request.json(); } catch {}
-    const username = String(body?.username || "").trim().toLowerCase();
-    const password = String(body?.password || "");
-    if (!username || !password) {
-      return apiErr("Provide username and password", "invalid_request_error", "missing_credentials", 400);
+    const email = normalizeEmail(body?.email);
+    const newPassword = String(body?.new_password || body?.password || "");
+    const code = String(body?.code || "").trim();
+    if (!email) {
+      return apiErr("Please provide a valid email address.", "invalid_request_error", "invalid_email", 400);
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return apiErr("New password must be 6-128 characters", "invalid_request_error", "invalid_password", 400);
     }
 
     const user = await env.DB.prepare(
-      "SELECT id, username, password_hash, balance_micros, used_micros, created_at, last_login_at FROM users WHERE username = ?"
+      "SELECT id, username, email, email_verified, balance_micros, used_micros, created_at, last_login_at FROM users WHERE email = ? OR username = ?"
     )
-      .bind(username)
+      .bind(email, email)
+      .first();
+    if (!user) {
+      return apiErr("No account found for this email address.", "invalid_request_error", "email_not_found", 404);
+    }
+
+    const verified = await verifyAndConsumeEmailCode(env, email, "reset", code);
+    if (!verified.ok) {
+      return apiErr(verified.message, "invalid_request_error", verified.code, verified.status);
+    }
+
+    const pwHash = await hashPassword(newPassword);
+    const now = new Date().toISOString();
+    await env.DB.prepare("UPDATE users SET password_hash = ?, email = ?, email_verified = 1, last_login_at = ? WHERE id = ?")
+      .bind(pwHash, email, now, user.id)
+      .run();
+    await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id).run();
+    const sess = await createSession(env, user.id);
+
+    return jsonRes({
+      ok: true,
+      session_token: sess.token,
+      expires_at: sess.expires_at,
+      user: formatUserOut({ ...user, email, email_verified: 1, last_login_at: now }),
+    });
+  }
+
+  // POST /v1/auth/login { email, username, password }
+  if (path === "/v1/auth/login" && request.method === "POST") {
+    let body = {};
+    try { body = await request.json(); } catch {}
+    const identifier = String(body?.email || body?.username || "").trim().toLowerCase();
+    const password = String(body?.password || "");
+    if (!identifier || !password) {
+      return apiErr("Provide email and password", "invalid_request_error", "missing_credentials", 400);
+    }
+
+    const user = await env.DB.prepare(
+      "SELECT id, username, email, email_verified, password_hash, balance_micros, used_micros, created_at, last_login_at FROM users WHERE email = ? OR username = ?"
+    )
+      .bind(identifier, identifier)
       .first();
     if (!user || !(await verifyPassword(password, user.password_hash))) {
-      return apiErr("Invalid username or password", "authentication_error", "invalid_credentials", 401);
+      return apiErr("Invalid email or password", "authentication_error", "invalid_credentials", 401);
     }
 
     const now = new Date().toISOString();
