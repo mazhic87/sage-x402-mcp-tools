@@ -406,13 +406,34 @@ ${renderHeader("topup")}
     });
   });
 
+  const discoveredProviders = [];
+  window.addEventListener("eip6963:announceProvider", (ev) => {
+    if (ev?.detail?.provider) discoveredProviders.push(ev.detail.provider);
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+
+  function detectEvmProvider() {
+    if (discoveredProviders.length > 0) return discoveredProviders[0];
+    if (window.ethereum) {
+      if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length > 0) {
+        return window.ethereum.providers[0];
+      }
+      return window.ethereum;
+    }
+    if (window.phantom?.ethereum) return window.phantom.ethereum;
+    if (window.okxwallet) return window.okxwallet;
+    if (window.coinbaseWalletExtension) return window.coinbaseWalletExtension;
+    return null;
+  }
+
   $("btnWalletPay").addEventListener("click", async () => {
     const k = keyInput.value.trim();
     const amt = Number($("wAmt").value);
     if (!k) return showMsg($("wMsg"), "Provide or generate an API key in Step 1 first.", "err");
     if (!Number.isFinite(amt) || amt < 0.1 || amt > 100) return showMsg($("wMsg"), "Amount must be between 0.10 and 100.00 USDC.", "err");
-    const eth = window.ethereum;
-    if (!eth) return showMsg($("wMsg"), "No EVM browser wallet detected. Install MetaMask, Coinbase Wallet, Rabby, or use Step 3 direct transfer.", "err");
+    window.dispatchEvent(new Event("eip6963:requestProvider"));
+    const eth = detectEvmProvider();
+    if (!eth) return showMsg($("wMsg"), "No EVM browser wallet detected in this browser. Install Phantom/MetaMask/Rabby extension, open /topup inside your mobile wallet browser, or use Step 3 direct transfer.", "err");
 
     $("btnWalletPay").disabled = true;
     showMsg($("wMsg"), "Requesting Base Mainnet wallet authorization...", "");
