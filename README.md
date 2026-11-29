@@ -2,7 +2,7 @@
 
 <img src="./logo-400.png" alt="Sage Frontier AI & x402 API Gateway" width="64" height="64" align="right" />
 
-[![Glama MCP Verified](https://glama.ai/mcp/connectors/dev.workers.sage-ibis.sage-x402-tools/sage-x402-tools/badge.svg)](https://glama.ai/mcp/connectors/dev.workers.sage-ibis.sage-x402-tools/sage-x402-tools)
+[![Glama MCP Server](https://glama.ai/mcp/servers/mazhic87/sage-x402-mcp-tools/badges/score.svg)](https://glama.ai/mcp/servers/mazhic87/sage-x402-mcp-tools)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Edge_Live-F38020?logo=cloudflareworkers&logoColor=white)](https://sagex402.xyz/health)
 [![x402 Dual-Chain](https://img.shields.io/badge/x402-Base_%2B_Solana_USDC-0052FF)](https://sagex402.xyz/.well-known/x402)
 [![MCP Streamable HTTP](https://img.shields.io/badge/MCP-Streamable_HTTP-10B981)](https://sagex402.xyz/mcp)
