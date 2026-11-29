@@ -11,16 +11,16 @@ const env = {
   OPENROUTER_API_KEY: "sk-or-test",
 };
 
-// 1. Active routes count: 14 base + 2 alpha + 6 free/credit premium = 22
+// 1. Active routes count: 4 v6_loop + 14 base + 2 alpha + 6 free/credit premium = 26
 const routes = getActiveRoutes(env);
-assert.equal(Object.keys(routes).length, 22);
+assert.equal(Object.keys(routes).length, 26);
 assert.ok(routes["/v1/security/pre-trade-audit"]);
 assert.ok(routes["/v1/defi/base-dex-arb"]);
-console.log("PASS [1]: 22 active routes wired (including Pre-Trade Audit + Cross-DEX Arb)");
+console.log("PASS [1]: 26 active routes wired (including v6 loop + Pre-Trade Audit + Cross-DEX Arb)");
 
 // 2. Native Streamable-HTTP MCP JSON-RPC 2.0 tests (GET /mcp, initialize, tools/list, tools/call free catalog + unpaid x402 preview)
 const mcpGet = await (await worker.fetch(new Request("https://example.workers.dev/mcp"), env)).json();
-assert.equal(mcpGet.tools_count, 23);
+assert.equal(mcpGet.tools_count, 27);
 
 const mcpInit = await (await worker.fetch(new Request("https://example.workers.dev/mcp", {
   method: "POST",
@@ -34,7 +34,7 @@ const mcpList = await (await worker.fetch(new Request("https://example.workers.d
   headers: { "Content-Type": "application/json" },
   body: JSON.stringify({ jsonrpc: "2.0", id: 2, method: "tools/list" }),
 }), env)).json();
-assert.equal(mcpList.result.tools.length, 23);
+assert.equal(mcpList.result.tools.length, 27);
 assert.ok(mcpList.result.tools.some(t => t.name === "security_pre_trade_audit"));
 assert.ok(mcpList.result.tools.some(t => t.name === "defi_base_dex_arb"));
 
@@ -53,7 +53,7 @@ const mcpUnpaid = await (await worker.fetch(new Request("https://example.workers
 }), env)).json();
 const unpaidObj = JSON.parse(mcpUnpaid.result.content[0].text);
 assert.equal(unpaidObj.x402Version, 2);
-assert.equal(unpaidObj.accepts[0].amount, "15000");
+assert.equal(unpaidObj.accepts[0].amount, "8000");
 console.log("PASS [2]: Native MCP server (GET, initialize, tools/list 23 tools, catalog, x402 preview) passed");
 
 // 3. Live real-data tests on Base AERO, Solana BONK, and Base Cross-DEX Arb + Trending Radar

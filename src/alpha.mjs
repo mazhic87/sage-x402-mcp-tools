@@ -437,8 +437,8 @@ export const ALPHA_ROUTES = {
     samplePath: "/v1/security/pre-trade-audit/sample",
     name: "Pre-Trade Honeypot, Tax & Rug-Pull Atomic Guard (Base/EVM/Solana)",
     description: "4-source atomic pre-trade token safety check fusing GoPlus contract security, Honeypot.is live swap simulation, RugCheck Solana authority audit, and DexScreener liquidity into a deterministic SAFE_TO_TRADE / CAUTION / BLOCK_TRADE verdict in <800ms.",
-    priceUsd: "0.015",
-    priceAtomic: 15000,
+    priceUsd: "0.008",
+    priceAtomic: 8000,
     category: "verification",
     tags: ["security", "honeypot", "rug-check", "pre-trade", "base", "solana", "defi", "trading-bot", "x402"],
     bazaarInput: { address: "0x940181a94a35a4569e4529a3cdfb74e38fd98631", chain: "base" },
@@ -455,7 +455,7 @@ export const ALPHA_ROUTES = {
     sample: {
       ok: true,
       sample: true,
-      note: "Static preview of /v1/security/pre-trade-audit ($0.015 USDC via x402)",
+      note: "Static preview of /v1/security/pre-trade-audit ($0.008 USDC via x402)",
       data: {
         chain: "base",
         address: "0x940181a94a35a4569e4529a3cdfb74e38fd98631",
@@ -475,8 +475,8 @@ export const ALPHA_ROUTES = {
     samplePath: "/v1/defi/base-dex-arb/sample",
     name: "Cross-DEX Price Spread & Trending Pool Arbitrage Radar (Base/Solana)",
     description: "Real-time cross-DEX arbitrage scanner comparing Aerodrome, Uniswap v3, PancakeSwap, and Raydium pools for gross/net spread bps and safe execution depth, plus chain-wide GeckoTerminal high-turnover trending pools.",
-    priceUsd: "0.010",
-    priceAtomic: 10000,
+    priceUsd: "0.005",
+    priceAtomic: 5000,
     category: "finance",
     tags: ["defi", "arbitrage", "dex", "base", "aerodrome", "uniswap", "solana", "trading-bot", "x402"],
     bazaarInput: { chain: "base", token: "0x940181a94a35a4569e4529a3cdfb74e38fd98631", min_liquidity_usd: 25000 },
@@ -493,7 +493,7 @@ export const ALPHA_ROUTES = {
     sample: {
       ok: true,
       sample: true,
-      note: "Static preview of /v1/defi/base-dex-arb ($0.010 USDC via x402)",
+      note: "Static preview of /v1/defi/base-dex-arb ($0.005 USDC via x402)",
       data: {
         mode: "token_cross_dex",
         chain: "base",

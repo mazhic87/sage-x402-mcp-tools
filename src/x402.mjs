@@ -164,20 +164,70 @@ export async function buildPaymentRequirements({ env, route, resourceUrl }) {
   return { facilitatorUrl, acceptsV2, acceptsV1 };
 }
 
+function buildResourceMetadata(route, resourceUrl) {
+  return {
+    url: resourceUrl,
+    serviceName: route.name,
+    description: `${route.description} Payment settles only after a 2xx response; invalid inputs are never charged.`,
+    mimeType: "application/json",
+    tags: route.tags || [],
+    iconUrl: "https://raw.githubusercontent.com/mazhic87/sage-x402-mcp-tools/main/icon.jpg",
+  };
+}
+
+export function buildFacilitatorBodies({ version, paymentPayload, matchedReq, route, resourceUrl }) {
+  if (version !== 2) {
+    const baseBody = { x402Version: version, paymentPayload, paymentRequirements: matchedReq };
+    return { verifyBody: baseBody, settleBody: baseBody, outboundPayload: paymentPayload };
+  }
+
+  const bazaarExtensions = buildBazaarExtension(route);
+  const defaultResource = buildResourceMetadata(route, resourceUrl);
+  const existingResource =
+    paymentPayload && typeof paymentPayload.resource === "object" && paymentPayload.resource !== null
+      ? paymentPayload.resource
+      : null;
+  const resource = existingResource
+    ? { ...defaultResource, ...existingResource }
+    : defaultResource;
+
+  const existingExtensions =
+    paymentPayload && typeof paymentPayload.extensions === "object" && paymentPayload.extensions !== null
+      ? paymentPayload.extensions
+      : {};
+  const extensions = existingExtensions.bazaar
+    ? { ...existingExtensions }
+    : { ...existingExtensions, ...bazaarExtensions };
+
+  // Shallow-clone top-level payload so paymentPayload and paymentPayload.payload are NEVER mutated.
+  const outboundPayload = {
+    ...paymentPayload,
+    resource,
+    extensions,
+  };
+
+  const verifyBody = {
+    x402Version: 2,
+    paymentPayload: outboundPayload,
+    paymentRequirements: matchedReq,
+    serverExtensions: bazaarExtensions,
+  };
+  const settleBody = {
+    x402Version: 2,
+    paymentPayload: outboundPayload,
+    paymentRequirements: matchedReq,
+    serverExtensions: bazaarExtensions,
+  };
+  return { verifyBody, settleBody, outboundPayload };
+}
+
 export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage = "PAYMENT-SIGNATURE header is required", headOnly = false }) {
   const extensions = buildBazaarExtension(route);
   // Header carries strict x402 v2 + official PayAI / Coinbase Bazaar discovery spec
   const v2Payload = {
     x402Version: 2,
     error: errorMessage,
-    resource: {
-      url: resourceUrl,
-      serviceName: route.name,
-      description: `${route.description} Payment settles only after a 2xx response; invalid inputs are never charged.`,
-      mimeType: "application/json",
-      tags: route.tags || [],
-      iconUrl: "https://raw.githubusercontent.com/mazhic87/sage-x402-mcp-tools/main/icon.jpg",
-    },
+    resource: buildResourceMetadata(route, resourceUrl),
     accepts: acceptsV2,
     extensions,
   };
@@ -250,13 +300,21 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
     return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage: "Unsupported payment network or scheme" });
   }
 
+  const { verifyBody, settleBody } = buildFacilitatorBodies({
+    version,
+    paymentPayload,
+    matchedReq,
+    route,
+    resourceUrl,
+  });
+
   // Step 1: Verify authorization via PayAI facilitator
   let verifyJson;
   try {
     const vr = await fetch(`${facilitatorUrl}/verify`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x402Version: version, paymentPayload, paymentRequirements: matchedReq }),
+      body: JSON.stringify(verifyBody),
       signal: AbortSignal.timeout(12000),
     });
     verifyJson = await vr.json().catch(() => ({ isValid: false, invalidReason: `HTTP ${vr.status}` }));
@@ -288,13 +346,13 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
     });
   }
 
-  // Step 3: Settle verified USDC payment on-chain
+  // Step 3: Settle verified USDC payment on-chain (with PayAI Bazaar discovery metadata)
   let settleJson;
   try {
     const sr = await fetch(`${facilitatorUrl}/settle`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ x402Version: version, paymentPayload, paymentRequirements: matchedReq }),
+      body: JSON.stringify(settleBody),
       signal: AbortSignal.timeout(25000),
     });
     settleJson = await sr.json().catch(() => ({ success: false, errorReason: `HTTP ${sr.status}` }));

@@ -23,6 +23,7 @@ import {
 } from "./x402.mjs";
 import { getEnabledPremiumRoutes } from "./premium.mjs";
 import { ALPHA_ROUTES } from "./alpha.mjs";
+import { V6_LOOP_ROUTES } from "./v6_loop.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLandingHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
 import {
@@ -42,7 +43,7 @@ import {
 } from "./account.mjs";
 
 export function getActiveRoutes(env = {}) {
-  return { ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
+  return { ...V6_LOOP_ROUTES, ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
 }
 
 export const ROUTES = {
@@ -51,30 +52,30 @@ export const ROUTES = {
     samplePath: "/v1/web/extract/sample",
     name: "Web-to-Markdown & Metadata Extractor",
     description: "Fetch any public web page and return clean LLM-ready Markdown, OpenGraph/JSON-LD metadata, heading outline, and deduplicated links.",
-    priceUsd: "0.005",
-    priceAtomic: 5000,
+    priceUsd: "0.002",
+    priceAtomic: 2000,
     category: "data",
     tags: ["web", "scraping", "markdown", "metadata", "llm"],
     bazaarInput: { url: "https://developers.cloudflare.com/workers/", max_chars: 12000, include_links: true },
     bazaarOutput: { url: "https://developers.cloudflare.com/workers/", status_code: 200, metadata: { title: "Cloudflare Workers" }, markdown: "# Cloudflare Workers...", word_count: 140 },
     inputSchema: { type: "object", required: ["url"], properties: { url: { type: "string", format: "uri" }, max_chars: { type: "integer", minimum: 500, maximum: 40000, default: 12000 }, include_links: { type: "boolean", default: true } } },
     handler: runWebExtract,
-    sample: { ok: true, sample: true, note: "Static preview of /v1/web/extract ($0.005 USDC via x402)", data: { url: "https://developers.cloudflare.com/workers/", status_code: 200, metadata: { title: "Cloudflare Workers" }, headings: [{ level: 1, text: "Cloudflare Workers" }], markdown: "# Cloudflare Workers\n\nBuild serverless applications and deploy instantly across the globe.", word_count: 13, truncated: false, links: [] } },
+    sample: { ok: true, sample: true, note: "Static preview of /v1/web/extract ($0.002 USDC via x402)", data: { url: "https://developers.cloudflare.com/workers/", status_code: 200, metadata: { title: "Cloudflare Workers" }, headings: [{ level: 1, text: "Cloudflare Workers" }], markdown: "# Cloudflare Workers\n\nBuild serverless applications and deploy instantly across the globe.", word_count: 13, truncated: false, links: [] } },
   },
   "/v1/crypto/token-intel": {
     path: "/v1/crypto/token-intel",
     samplePath: "/v1/crypto/token-intel/sample",
     name: "Multi-Chain Token & Liquidity Risk Intel",
     description: "Real-time Base, Solana, Ethereum, and BSC token liquidity, 24h DEX volume, buy/sell ratio, FDV, pair age, and automated risk flags.",
-    priceUsd: "0.005",
-    priceAtomic: 5000,
+    priceUsd: "0.002",
+    priceAtomic: 2000,
     category: "finance",
     tags: ["crypto", "defi", "solana", "base", "dex", "risk"],
     bazaarInput: { query: "SOL", chain: "solana" },
     bazaarOutput: { found: true, token: { name: "Wrapped SOL", symbol: "SOL", chain: "solana" }, market: { price_usd: 150.25, top_pair_liquidity_usd: 18500000 }, risk: { score: 10, tier: "LOW", flags: [] } },
     inputSchema: { type: "object", required: ["query"], properties: { query: { type: "string" }, chain: { type: "string" } } },
     handler: runTokenIntel,
-    sample: { ok: true, sample: true, note: "Static preview of /v1/crypto/token-intel ($0.005 USDC via x402)", data: { query: "SOL", found: true, token: { name: "Wrapped SOL", symbol: "SOL", chain: "solana" }, market: { price_usd: 148.42, top_pair_liquidity_usd: 22450000, top_pair_volume_24h_usd: 51200000, dex: "raydium" }, risk: { score: 10, tier: "LOW", flags: [] } } },
+    sample: { ok: true, sample: true, note: "Static preview of /v1/crypto/token-intel ($0.002 USDC via x402)", data: { query: "SOL", found: true, token: { name: "Wrapped SOL", symbol: "SOL", chain: "solana" }, market: { price_usd: 148.42, top_pair_liquidity_usd: 22450000, top_pair_volume_24h_usd: 51200000, dex: "raydium" }, risk: { score: 10, tier: "LOW", flags: [] } } },
   },
   "/v1/web/dns-audit": {
     path: "/v1/web/dns-audit",
@@ -111,30 +112,30 @@ export const ROUTES = {
     samplePath: "/v1/crypto/funding-arb/sample",
     name: "Perpetual Funding Rates & Carry APY Scanner",
     description: "Live Hyperliquid perpetual funding rates, annualized carry APY %, mark/oracle basis bps, open interest, and crowded long/short signals across 150+ crypto assets.",
-    priceUsd: "0.015",
-    priceAtomic: 15000,
+    priceUsd: "0.005",
+    priceAtomic: 5000,
     category: "finance",
     tags: ["crypto", "funding-rates", "derivatives", "perps", "carry-apy", "hyperliquid", "trading"],
     bazaarInput: { coin: "BTC" },
     bazaarOutput: { venue: "hyperliquid", asset: { coin: "BTC", mark_price_usd: 95000, funding_annualized_apr_pct: 10.95, open_interest_usd: 4200000000, crowding_signal: "NEUTRAL" } },
     inputSchema: { type: "object", properties: { coin: { type: "string", description: "Optional ticker like BTC, ETH, SOL; omit for full top carry market scan" }, limit: { type: "integer", minimum: 1, maximum: 30, default: 12 } } },
     handler: runFundingArb,
-    sample: { ok: true, sample: true, note: "Static preview of /v1/crypto/funding-arb ($0.015 USDC via x402)", data: { venue: "hyperliquid", mode: "single_coin", asset: { coin: "BTC", max_leverage: 40, mark_price_usd: 94210.5, funding_1h_rate: 0.0000125, funding_annualized_apr_pct: 10.95, crowding_signal: "NEUTRAL" } } },
+    sample: { ok: true, sample: true, note: "Static preview of /v1/crypto/funding-arb ($0.005 USDC via x402)", data: { venue: "hyperliquid", mode: "single_coin", asset: { coin: "BTC", max_leverage: 40, mark_price_usd: 94210.5, funding_1h_rate: 0.0000125, funding_annualized_apr_pct: 10.95, crowding_signal: "NEUTRAL" } } },
   },
   "/v1/crypto/market-pulse": {
     path: "/v1/crypto/market-pulse",
     samplePath: "/v1/crypto/market-pulse/sample",
     name: "Crypto Macro Sentiment, Perp Majors & DeFi TVL Pulse",
     description: "Single-call live crypto macro brief combining Fear & Greed Index (today + 7d avg), BTC/ETH/SOL/HYPE live perp snapshots, and top 12 blockchain DeFi TVL rankings from DeFiLlama.",
-    priceUsd: "0.015",
-    priceAtomic: 15000,
+    priceUsd: "0.005",
+    priceAtomic: 5000,
     category: "finance",
     tags: ["crypto", "macro", "fear-greed", "defi", "tvl", "market-pulse", "trading"],
     bazaarInput: {},
     bazaarOutput: { sentiment: { fear_and_greed_today: { value: 12, classification: "Extreme Fear" }, regime: "EXTREME_FEAR" }, defi_tvl: { total_tvl_usd: 98000000000 } },
     inputSchema: { type: "object", properties: {} },
     handler: runMarketPulse,
-    sample: { ok: true, sample: true, note: "Static preview of /v1/crypto/market-pulse ($0.015 USDC via x402)", data: { sentiment: { fear_and_greed_today: { value: 12, classification: "Extreme Fear" }, fear_and_greed_7d_avg: 15.4, regime: "EXTREME_FEAR" }, defi_tvl: { total_tvl_usd: 95000000000, top_chains: [{ name: "Ethereum", tvl_usd: 52000000000, tvl_share_pct: 54.7 }] } } },
+    sample: { ok: true, sample: true, note: "Static preview of /v1/crypto/market-pulse ($0.005 USDC via x402)", data: { sentiment: { fear_and_greed_today: { value: 12, classification: "Extreme Fear" }, fear_and_greed_7d_avg: 15.4, regime: "EXTREME_FEAR" }, defi_tvl: { total_tvl_usd: 95000000000, top_chains: [{ name: "Ethereum", tvl_usd: 52000000000, tvl_share_pct: 54.7 }] } } },
   },
   "/v1/crypto/wallet-profile": {
     path: "/v1/crypto/wallet-profile",
@@ -567,7 +568,7 @@ export default {
       return handleListModels(env);
     }
 
-    if (path === "/v1/chat/completions" && request.method === "POST") {
+    if (path === "/v1/chat/completions" && request.method === "POST" && extractBearerKey(request) && !request.headers.get("payment-signature") && !request.headers.get("x-payment")) {
       return handleChatCompletions({ request, env });
     }
 

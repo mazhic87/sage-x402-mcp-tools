@@ -33,6 +33,67 @@ function rpcErr(id, code, message, data) {
 // TDQS-optimized per-tool metadata: explicit purpose, sibling disambiguation, behavioral transparency,
 // full parameter semantics, and accurate MCP tool annotations.
 const TOOL_SPECS = {
+  "/v1/chat/completions": {
+    title: "OpenAI-Compatible Pay-Per-Call LLM Inference",
+    description:
+      "Runs OpenAI-compatible chat completions on Cloudflare Edge AI (sage-fast Llama-3.1-8B, sage-smart Llama-3.3-70B, qwen2.5-coder) with zero API key needed via Base USDC x402 ($0.001/call). Use for fast general-purpose LLM tasks or drop-in OpenAI SDK compatibility; use ai_reasoning_120b or ai_nemotron_550b for heavy multi-step chain-of-thought reasoning.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    inputSchema: {
+      type: "object",
+      required: ["messages"],
+      properties: {
+        model: { type: "string", default: "sage-fast", description: "Model alias: 'sage-fast', 'sage-smart', 'qwen2.5-coder', or 'gpt-4o-mini'." },
+        messages: { type: "array", description: "OpenAI-format chat message list [{ role: 'user'|'system'|'assistant', content: '...' }]." },
+        max_tokens: { type: "integer", minimum: 16, maximum: 1024, default: 512 },
+        temperature: { type: "number", minimum: 0, maximum: 1.5, default: 0.4 },
+      },
+    },
+  },
+  "/v1/crypto/fast-price": {
+    title: "Sub-50ms Multi-Venue Crypto Price & Spread Oracle",
+    description:
+      "Edge-cached multi-venue crypto spot & perpetual price oracle querying Coinbase, Kraken, OKX, and Hyperliquid in parallel for up to 10 symbols per call, returning median USD price, best buy/sell venues, and cross-venue spread in bps. Use for high-frequency bot loops ($0.001/call); use defi_base_dex_arb for on-chain DEX pools.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        symbol: { type: "string", description: "Single ticker or comma-separated symbols (e.g. 'BTC,ETH,SOL')." },
+        symbols: { type: "array", items: { type: "string" }, description: "Array of up to 10 ticker symbols." },
+      },
+    },
+  },
+  "/v1/weather/polymarket-consensus": {
+    title: "Multi-Model Weather Ensemble & Polymarket Bracket Probabilities",
+    description:
+      "Fuses ECMWF, GFS, ICON, GEM, and NOAA NWS forecasts for top Polymarket daily-high temperature cities (nyc, london, seoul, chicago, miami, dallas, etc.) or custom coordinates into consensus high/low temperatures, inter-model spread, and calibrated bracket probabilities.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        city: { type: "string", description: "Preset city key (nyc, london, seoul, chicago, miami, dallas, atlanta, seattle, toronto, paris, tokyo, sydney, ankara, buenos_aires)." },
+        lat: { type: "number", description: "Custom latitude (-90 to 90)." },
+        lon: { type: "number", description: "Custom longitude (-180 to 180)." },
+        days_ahead: { type: "integer", minimum: 0, maximum: 6, default: 0 },
+        date: { type: "string", description: "Optional YYYY-MM-DD target date." },
+        threshold_f: { type: "number", description: "Optional Fahrenheit threshold to evaluate P(max_temp >= threshold_f)." },
+        threshold_c: { type: "number", description: "Optional Celsius threshold to evaluate P(max_temp >= threshold_c)." },
+      },
+    },
+  },
+  "/v1/markets/prediction-edge": {
+    title: "Polymarket & Kalshi Live Spread & Cross-Venue Edge Scanner",
+    description:
+      "Aggregates active Polymarket Gamma/CLOB and Kalshi open markets to detect wide-spread market-making opportunities, orderbook overround bps, and cross-venue probability divergences. Use for prediction-market trading loops.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Optional keyword filter (e.g. 'bitcoin', 'fed', 'weather')." },
+        min_volume_24h: { type: "number", minimum: 0, default: 0 },
+        limit: { type: "integer", minimum: 1, maximum: 30, default: 12 },
+      },
+    },
+  },
   "/v1/security/pre-trade-audit": {
     title: "Pre-Trade Token Honeypot & Tax Audit",
     description:
@@ -658,6 +719,10 @@ function buildMcpX402Challenge(origin, env, route) {
 export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
   // Ordered cleanly by domain for coherent discovery: security -> defi -> crypto -> search -> web -> ai -> gpu -> dev
   const orderedPaths = [
+    "/v1/chat/completions",
+    "/v1/crypto/fast-price",
+    "/v1/weather/polymarket-consensus",
+    "/v1/markets/prediction-edge",
     "/v1/security/pre-trade-audit",
     "/v1/defi/base-dex-arb",
     "/v1/crypto/token-intel",
