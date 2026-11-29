@@ -28,7 +28,7 @@ import { SOLANA_ALPHA_ROUTES } from "./solana_alpha.mjs";
 import { getEnabledFrontierX402Routes } from "./frontier_x402.mjs";
 import { handleX402TelemetryReport, logX402Event } from "./telemetry.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
-import { renderLandingHtml, renderModelsHtml, renderTopupHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
+import { renderLandingHtml, renderModelsHtml, renderTopupHtml, buildRobotsTxt, buildSitemapXml, FAVICON_SVG } from "./landing.mjs";
 import {
   handleListModels,
   handleKeyRoutes,
@@ -473,6 +473,16 @@ export default {
         headers: {
           "Content-Type": "application/xml; charset=utf-8",
           "Cache-Control": "public, max-age=3600",
+        },
+      });
+    }
+
+    if ((path === "/favicon.svg" || path === "/favicon.ico") && request.method === "GET") {
+      return new Response(FAVICON_SVG, {
+        status: 200,
+        headers: {
+          "Content-Type": "image/svg+xml; charset=utf-8",
+          "Cache-Control": "public, max-age=86400",
         },
       });
     }

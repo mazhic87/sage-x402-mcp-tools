@@ -113,7 +113,20 @@ export function buildSitemapXml(origin, activeRoutes) {
   );
 }
 
-const LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2" fill="#1c1917"/><rect x="9" y="2" width="5" height="5" rx="1.2" fill="#ca9a36"/><rect x="2" y="9" width="5" height="5" rx="1.2" fill="#ca9a36"/><rect x="9" y="9" width="5" height="5" rx="1.2" fill="#1c1917"/></svg>`;
+export const FAVICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <rect x="1" y="1" width="30" height="30" rx="8" fill="#FAF2D6" stroke="#D4A94E" stroke-width="2"/>
+  <path d="M16 6.5L24.5 16L16 25.5L7.5 16L16 6.5Z" fill="#1C1917"/>
+  <path d="M16 11.2L20.8 16L16 20.8L11.2 16L16 11.2Z" fill="#FAF2D6"/>
+  <circle cx="16" cy="16" r="2.3" fill="#C48B22"/>
+</svg>`;
+
+const FAVICON_DATA_URI =
+  "data:image/svg+xml," +
+  encodeURIComponent(FAVICON_SVG.replace(/\s+/g, " ").trim());
+
+const FAVICON_TAGS = `<link rel="icon" type="image/svg+xml" href="/favicon.svg" />\n  <link rel="shortcut icon" type="image/svg+xml" href="${FAVICON_DATA_URI}" />`;
+
+const LOGO_SVG = `<svg width="20" height="20" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M16 5L26 16L16 27L6 16L16 5Z" fill="#1c1917"/><path d="M16 10.5L21.5 16L16 21.5L10.5 16L16 10.5Z" fill="#faf2d6"/><circle cx="16" cy="16" r="2.6" fill="#c48b22"/></svg>`;
 
 function renderHeader(active) {
   return `<header><nav class="nav">
@@ -138,6 +151,7 @@ export async function renderLandingHtml(origin, env, activeRoutes, networks) {
   <title>Sage AI — One Gateway, Every Frontier Model</title>
   <meta name="description" content="Direct pay-per-call HTTP x402 and prepaid USDC gateway for full-strength Claude 5.5, GPT-6.2, Gemini 4, Solana, and Polymarket data. Zero credit card required." />
   <link rel="canonical" href="${escHtml(origin)}/" />
+  ${FAVICON_TAGS}
   <style>${BASE_CSS}</style>
 </head>
 <body class="home-grid">
@@ -245,6 +259,7 @@ curl -X POST ${origin}/v1/llm/claude-sonnet \\
   <title>Models &amp; Pricing — Sage AI</title>
   <meta name="description" content="Complete endpoint catalog and USDC pricing for full-strength Claude 5.5, GPT-6.2, Gemini 4, Solana, and Polymarket APIs." />
   <link rel="canonical" href="${escHtml(origin)}/models" />
+  ${FAVICON_TAGS}
   <style>${BASE_CSS}</style>
 </head>
 <body>
@@ -317,6 +332,7 @@ export function renderTopupHtml(origin, env, networks) {
   <title>Console &amp; USDC Top-Up — Sage AI</title>
   <meta name="description" content="Generate a prepaid Sage AI API key and fund it via instant 0-gas browser wallet x402 signature or Base/Solana USDC transfer." />
   <link rel="canonical" href="${escHtml(origin)}/topup" />
+  ${FAVICON_TAGS}
   <style>${BASE_CSS}</style>
 </head>
 <body>
