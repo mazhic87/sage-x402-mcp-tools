@@ -44,7 +44,10 @@ input,select{width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:
 input.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 input:focus,select:focus{outline:none;border-color:#0f172a}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.row input,.row select{flex:1;min-width:200px}
+.row input,.row select{flex:1;min-width:180px}
+.presets{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.presets button{padding:5px 11px;font-size:12.5px;background:#fff;color:#0f172a;border-color:#cbd5e1}
+.presets button.sel,.presets button:hover{border-color:#0f172a;background:#f8fafc}
 button{padding:8px 14px;border-radius:4px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid #0f172a;background:#0f172a;color:#fff;white-space:nowrap}
 button:hover{background:#1e293b}
 button.sec{background:#fff;color:#0f172a;border-color:#cbd5e1}
@@ -98,7 +101,7 @@ function renderHeader(active) {
 
 export async function renderLandingHtml(origin, env, activeRoutes, networks) {
   const routes = Object.values(activeRoutes || {});
-  const version = env?.SERVICE_VERSION || "6.2.2";
+  const version = env?.SERVICE_VERSION || "6.2.3";
   const baseAddr =
     networks?.find((n) => n.network === "eip155:8453")?.payTo ||
     env?.PAY_TO_EVM ||
@@ -135,16 +138,17 @@ export async function renderLandingHtml(origin, env, activeRoutes, networks) {
       )
       .join("\n");
 
-  const x402Snippet = `curl -X POST ${origin}/v1/llm/claude-sonnet \\
-  -H "Content-Type: application/json" \\
-  -d '{"prompt":"Explain x402 settlement in 2 sentences","max_tokens":128}'
-# Returns HTTP 402 with Base & Solana USDC payment instructions (x402 v2 header + v1 body).`;
+  const proxySnippet = `# 1. Start local OpenAI + Anthropic proxy (zero credit card):
+BASE_PRIVATE_KEY=0x... npx x402-llm-proxy
 
-  const prepaidSnippet = `curl -X POST ${origin}/v1/chat/completions \\
-  -H "Authorization: Bearer sk-sage-..." \\
+# 2. Connect Claude Code, Cursor, Cline, or OpenAI SDK:
+ANTHROPIC_BASE_URL=http://127.0.0.1:4020 ANTHROPIC_API_KEY=x402 claude`;
+
+  const directSnippet = `# Direct HTTP x402 call (Base or Solana USDC):
+curl -X POST ${origin}/v1/llm/claude-sonnet \\
   -H "Content-Type: application/json" \\
-  -d '{"model":"claude-sonnet-5-5","messages":[{"role":"user","content":"Hello"}]}'
-# OpenAI & Anthropic SDK compatible. Generate a key at ${origin}/topup`;
+  -d '{"prompt":"Explain x402 settlement","max_tokens":128}'
+# Or pass Authorization: Bearer sk-sage-... (fund at ${origin}/topup)`;
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -181,12 +185,12 @@ ${renderRows(llmRoutes)}
   <h2>Quickstart</h2>
   <div class="grid2">
     <div>
-      <h3>1. x402 Pay-Per-Call (Zero API Key)</h3>
-      <pre>${escHtml(x402Snippet)}</pre>
+      <h3>1. Claude Code / Cursor / Cline (<a href="https://github.com/mazhic87/x402-llm-proxy">x402-llm-proxy</a>)</h3>
+      <pre>${escHtml(proxySnippet)}</pre>
     </div>
     <div>
-      <h3>2. Prepaid API Key (<a href="/topup">Generate &amp; Top-Up</a>)</h3>
-      <pre>${escHtml(prepaidSnippet)}</pre>
+      <h3>2. Direct x402 or Prepaid Key (<a href="/topup">Top-Up</a>)</h3>
+      <pre>${escHtml(directSnippet)}</pre>
     </div>
   </div>
 
@@ -224,7 +228,7 @@ export function renderTopupHtml(origin, env, networks) {
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>API Key &amp; USDC Top-Up — Sage AI</title>
-  <meta name="description" content="Generate a prepaid Sage AI API key and credit it directly with Base or Solana USDC on-chain transfers." />
+  <meta name="description" content="Generate a prepaid Sage AI API key and fund it via instant 0-gas browser wallet x402 signature or Base/Solana USDC transfer." />
   <link rel="canonical" href="${escHtml(origin)}/topup" />
   <style>${BASE_CSS}</style>
 </head>
@@ -232,7 +236,7 @@ export function renderTopupHtml(origin, env, networks) {
 ${renderHeader("topup")}
 <main class="narrow">
   <h1>API Key &amp; USDC Top-Up</h1>
-  <p class="lead">Generate a prepaid API key for zero-latency OpenAI, Anthropic, and tool requests. Credits are verified directly on-chain from Base or Solana USDC transfers.</p>
+  <p class="lead">Fund a prepaid key for native streaming and zero signature latency. Pay-per-call x402 agents (<a href="https://github.com/mazhic87/x402-llm-proxy"><code>npx x402-llm-proxy</code></a>) do not require pre-funding.</p>
 
   <section class="card">
     <h3>1. API Key</h3>
@@ -252,9 +256,25 @@ ${renderHeader("topup")}
   </section>
 
   <section class="card">
-    <h3>2. Deposit USDC (Minimum 0.10 USDC)</h3>
-    <p class="muted" style="margin:0 0 12px">Send native USDC on Base Mainnet or Solana Mainnet to the exact settlement address below, then submit the transaction hash in Step 3.</p>
-    <table>
+    <h3>2. Instant Top-Up &mdash; 0-Gas Browser Wallet (Base USDC)</h3>
+    <p class="muted" style="margin:0 0 12px">Sign one gasless EIP-3009 authorization in MetaMask, Coinbase Wallet, Rabby, Phantom, or OKX Wallet. Credits settle automatically in ~2 seconds with 0 ETH gas.</p>
+    <div class="presets">
+      <button type="button" class="sec" data-amt="1">1 USDC</button>
+      <button type="button" class="sec sel" data-amt="5">5 USDC</button>
+      <button type="button" class="sec" data-amt="10">10 USDC</button>
+      <button type="button" class="sec" data-amt="25">25 USDC</button>
+    </div>
+    <div class="row">
+      <input id="wAmt" class="mono" type="number" min="0.10" max="100" step="0.10" value="5" placeholder="Amount (0.10 - 100.00 USDC)" />
+      <button type="button" id="btnWalletPay">Pay with Wallet (0-Gas Base USDC)</button>
+    </div>
+    <div id="wMsg" class="notice"></div>
+  </section>
+
+  <section class="card">
+    <h3>3. Direct Transfer &mdash; Exchange or Solana / Base Wallet (Min. 0.10 USDC)</h3>
+    <p class="muted" style="margin:0 0 12px">Sending from Coinbase, Binance, OKX, or Phantom Solana? Transfer native USDC to the settlement address below, then submit the transaction hash to credit instantly.</p>
+    <table style="margin-bottom:14px">
       <thead><tr><th style="width:28%">Network</th><th>Settlement Address</th><th style="width:80px"></th></tr></thead>
       <tbody>
         <tr>
@@ -269,10 +289,6 @@ ${renderHeader("topup")}
         </tr>
       </tbody>
     </table>
-  </section>
-
-  <section class="card">
-    <h3>3. Verify Transaction &amp; Credit</h3>
     <div class="row" style="margin-bottom:10px">
       <div style="flex:0 0 210px">
         <label for="net">Network</label>
@@ -286,7 +302,7 @@ ${renderHeader("topup")}
         <input id="txHash" class="mono" type="text" placeholder="0x... (Base) or base58 signature (Solana)" autocomplete="off" spellcheck="false" />
       </div>
     </div>
-    <button type="button" id="btnVerify">Verify &amp; Credit</button>
+    <button type="button" class="sec" id="btnVerify">Verify &amp; Credit</button>
     <div id="txMsg" class="notice"></div>
   </section>
 
@@ -327,6 +343,19 @@ ${renderHeader("topup")}
     $("keyStats").style.display = "grid";
   }
 
+  function b64EncodeJson(obj) {
+    const bytes = new TextEncoder().encode(JSON.stringify(obj));
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function b64DecodeJson(b64) {
+    const bin = atob(String(b64 || "").trim());
+    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+    return JSON.parse(new TextDecoder().decode(bytes));
+  }
+
   async function checkBalance(silent) {
     const k = keyInput.value.trim();
     if (!k) { if (!silent) showMsg($("keyMsg"), "Enter an API key or generate a new one.", "err"); return; }
@@ -359,7 +388,7 @@ ${renderHeader("topup")}
       keyInput.value = d.api_key;
       localStorage.setItem("sage_api_key", d.api_key);
       renderStats(d);
-      showMsg($("keyMsg"), "New key generated and saved locally. Store this key securely — it cannot be recovered once cleared: " + d.api_key, "ok");
+      showMsg($("keyMsg"), "New key generated and saved locally. Store it securely: " + d.api_key, "ok");
     } catch (e) {
       showMsg($("keyMsg"), e.message, "err");
     } finally {
@@ -368,6 +397,124 @@ ${renderHeader("topup")}
   });
 
   $("btnCheck").addEventListener("click", () => checkBalance(false));
+
+  document.querySelectorAll("[data-amt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-amt]").forEach((b) => b.classList.remove("sel"));
+      btn.classList.add("sel");
+      $("wAmt").value = btn.getAttribute("data-amt");
+    });
+  });
+
+  $("btnWalletPay").addEventListener("click", async () => {
+    const k = keyInput.value.trim();
+    const amt = Number($("wAmt").value);
+    if (!k) return showMsg($("wMsg"), "Provide or generate an API key in Step 1 first.", "err");
+    if (!Number.isFinite(amt) || amt < 0.1 || amt > 100) return showMsg($("wMsg"), "Amount must be between 0.10 and 100.00 USDC.", "err");
+    const eth = window.ethereum;
+    if (!eth) return showMsg($("wMsg"), "No EVM browser wallet detected. Install MetaMask, Coinbase Wallet, Rabby, or use Step 3 direct transfer.", "err");
+
+    $("btnWalletPay").disabled = true;
+    showMsg($("wMsg"), "Requesting Base Mainnet wallet authorization...", "");
+    try {
+      const accounts = await eth.request({ method: "eth_requestAccounts" });
+      const from = accounts && accounts[0];
+      if (!from) throw new Error("No wallet account selected");
+      try {
+        await eth.request({ method: "wallet_switchEthereumChain", params: [{ chainId: "0x2105" }] });
+      } catch (swErr) {
+        if (swErr && swErr.code === 4902) {
+          await eth.request({
+            method: "wallet_addEthereumChain",
+            params: [{ chainId: "0x2105", chainName: "Base", rpcUrls: ["https://mainnet.base.org"], nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, blockExplorerUrls: ["https://basescan.org"] }]
+          });
+        } else {
+          throw swErr;
+        }
+      }
+
+      const quoteRes = await fetch("/v1/keys/topup-x402", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + k },
+        body: JSON.stringify({ amount_usd: amt })
+      });
+      if (quoteRes.status !== 402) {
+        const errD = await quoteRes.json().catch(() => ({}));
+        throw new Error(errD.error?.message || errD.error || "Unexpected server response: HTTP " + quoteRes.status);
+      }
+      const hdr = quoteRes.headers.get("payment-required");
+      if (!hdr) throw new Error("Missing PAYMENT-REQUIRED header from server");
+      const pr = b64DecodeJson(hdr);
+      const req = (pr.accepts || []).find((a) => a.network === "eip155:8453" && a.scheme === "exact");
+      if (!req) throw new Error("Base USDC x402 option not available");
+
+      const nowSec = Math.floor(Date.now() / 1000);
+      const validAfter = String(Math.max(0, nowSec - 600));
+      const validBefore = String(nowSec + Number(req.maxTimeoutSeconds || 60));
+      const rnd = new Uint8Array(32);
+      crypto.getRandomValues(rnd);
+      const nonce = "0x" + Array.from(rnd, (b) => b.toString(16).padStart(2, "0")).join("");
+
+      const typedData = {
+        types: {
+          EIP712Domain: [
+            { name: "name", type: "string" },
+            { name: "version", type: "string" },
+            { name: "chainId", type: "uint256" },
+            { name: "verifyingContract", type: "address" }
+          ],
+          TransferWithAuthorization: [
+            { name: "from", type: "address" },
+            { name: "to", type: "address" },
+            { name: "value", type: "uint256" },
+            { name: "validAfter", type: "uint256" },
+            { name: "validBefore", type: "uint256" },
+            { name: "nonce", type: "bytes32" }
+          ]
+        },
+        primaryType: "TransferWithAuthorization",
+        domain: {
+          name: req.extra?.name || "USD Coin",
+          version: req.extra?.version || "2",
+          chainId: 8453,
+          verifyingContract: req.asset
+        },
+        message: { from, to: req.payTo, value: String(req.amount), validAfter, validBefore, nonce }
+      };
+
+      showMsg($("wMsg"), "Confirm the gasless USDC signature in your wallet...", "");
+      const signature = await eth.request({ method: "eth_signTypedData_v4", params: [from, JSON.stringify(typedData)] });
+
+      const paymentPayload = {
+        x402Version: 2,
+        resource: pr.resource,
+        accepted: req,
+        payload: {
+          signature,
+          authorization: { from, to: req.payTo, value: String(req.amount), validAfter, validBefore, nonce }
+        }
+      };
+
+      showMsg($("wMsg"), "Settling on Base Mainnet...", "");
+      const settleRes = await fetch("/v1/keys/topup-x402", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + k,
+          "PAYMENT-SIGNATURE": b64EncodeJson(paymentPayload)
+        },
+        body: JSON.stringify({ amount_usd: amt })
+      });
+      const d = await settleRes.json().catch(() => ({}));
+      if (!settleRes.ok || !d.ok) throw new Error(d.error?.message || d.error || "Settlement failed");
+      showMsg($("wMsg"), "Credited " + d.credited_usd + " USDC (0 gas). New balance: " + d.new_balance_usd + " USDC.", "ok");
+      await checkBalance(true);
+    } catch (e) {
+      showMsg($("wMsg"), e.message || "Wallet payment cancelled or failed", "err");
+    } finally {
+      $("btnWalletPay").disabled = false;
+    }
+  });
 
   $("btnVerify").addEventListener("click", async () => {
     const k = keyInput.value.trim();
