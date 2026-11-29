@@ -826,7 +826,7 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
     ...allRoutes.filter(r => !orderedPaths.includes(r.path)),
   ];
 
-  const serviceName = env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite";
+  const serviceName = env.SERVICE_NAME || "Sage Frontier AI & x402 API Gateway";
   const serviceVersion = env.SERVICE_VERSION || "5.0.0";
 
   if (request.method === "GET") {

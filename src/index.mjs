@@ -28,7 +28,7 @@ import { SOLANA_ALPHA_ROUTES } from "./solana_alpha.mjs";
 import { getEnabledFrontierX402Routes } from "./frontier_x402.mjs";
 import { handleX402TelemetryReport, logX402Event } from "./telemetry.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
-import { renderLandingHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
+import { renderLandingHtml, renderTopupHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
 import {
   handleListModels,
   handleKeyRoutes,
@@ -362,7 +362,7 @@ function buildLlmsTxt(origin, env, activeRoutes) {
     `- Base URL: ${origin}`,
     `- Payment Protocol: x402 (v2 PAYMENT-REQUIRED header + v1 JSON body) via ${env.FACILITATOR_URL || "https://facilitator.payai.network"}`,
     `- Accepted Networks: ${nets || "Unconfigured"}`,
-    `- High-Volume Bots (Zero Signature Latency): Top up a prepaid Bearer API key via Base or Solana USDC at ${origin}/ or POST ${origin}/v1/keys/topup-solana`,
+    `- High-Volume Bots (Zero Signature Latency): Top up a prepaid Bearer API key via Base or Solana USDC at ${origin}/topup or POST ${origin}/v1/keys/topup-solana`,
     `- OpenAPI Spec: ${origin}/openapi.json`,
     `- x402 Manifest: ${origin}/.well-known/x402`,
     `- MCP Manifest: ${origin}/.well-known/mcp.json`,
@@ -407,8 +407,8 @@ export default {
       return jsonRes({
         ok: true,
         status: "healthy",
-        service: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
-        version: env.SERVICE_VERSION || "5.2.0",
+        service: env.SERVICE_NAME || "Sage Frontier AI & x402 API Gateway",
+        version: env.SERVICE_VERSION || "6.2.2",
         ai_binding: Boolean(env.AI),
         mcp_server: `${origin}/mcp`,
         frontier_groups: {
@@ -477,6 +477,18 @@ export default {
       });
     }
 
+    if ((path === "/topup" || path === "/billing") && request.method === "GET") {
+      const networks = getEnabledNetworks(env);
+      const html = renderTopupHtml(origin, env, networks);
+      return new Response(html, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
     if (path === "/") {
       const networks = getEnabledNetworks(env);
       const accept = request.headers.get("accept") || "";
@@ -493,8 +505,8 @@ export default {
         });
       }
       return jsonRes({
-        name: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
-        version: env.SERVICE_VERSION || "5.0.0",
+        name: env.SERVICE_NAME || "Sage Frontier AI & x402 API Gateway",
+        version: env.SERVICE_VERSION || "6.2.2",
         protocol: "x402 (v2 header + v1 body)",
         ai_enabled: Boolean(env.AI),
         facilitator: env.FACILITATOR_URL || "https://facilitator.payai.network",
@@ -536,9 +548,9 @@ export default {
 
     if (path === "/.well-known/mcp.json") {
       return jsonRes({
-        name: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
-        version: env.SERVICE_VERSION || "5.0.0",
-        description: `${Object.keys(activeRoutes).length} x402 pay-per-call Pre-Trade Security, DEX Arbitrage, GPU & Frontier AI tools (Base USDC)`,
+        name: env.SERVICE_NAME || "Sage Frontier AI & x402 API Gateway",
+        version: env.SERVICE_VERSION || "6.2.2",
+        description: `${Object.keys(activeRoutes).length} x402 pay-per-call Frontier AI (Claude 5.5, GPT-6.2, Gemini 4), Solana, Polymarket & DeFi tools (Base & Solana USDC)`,
         homepage: origin,
         mcp_endpoint: `${origin}/mcp`,
         transport: "streamable-http",
