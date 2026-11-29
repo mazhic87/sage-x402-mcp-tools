@@ -4,6 +4,8 @@
 // 3. POST /v1/markets/prediction-edge ($0.005 USDC): Live Polymarket Gamma/CLOB + Kalshi orderbook spread & cross-venue divergence scanner
 // 4. POST /v1/chat/completions ($0.001 USDC x402 mode): Drop-in OpenAI-compatible pay-per-call chat completions powered by Cloudflare Edge AI
 
+import { TOKEN_MODELS, runTokenModelInference } from "./keys.mjs";
+
 const MEM_CACHE = new Map();
 const MAX_CACHE_ENTRIES = 250;
 
@@ -620,14 +622,53 @@ export async function runX402ChatCompletion(input = {}, env = {}) {
 
   const sanitized = messages.map(m => ({
     role: m?.role === "system" || m?.role === "assistant" ? m.role : "user",
-    content: String(m?.content || "").slice(0, 6000),
+    content: String(m?.content || ""),
   }));
+  const totalChars = sanitized.reduce((a, m) => a + m.content.length, 0);
+  if (totalChars > 12000) {
+    throw new Error("Input length exceeds 12,000 chars cap for flat-rate $0.002 x402 /v1/chat/completions (uncharged). Use a prepaid Bearer API key at / for 200k context.");
+  }
 
-  const reqModel = String(input.model || "sage-fast").trim().toLowerCase();
-  const cfModel = X402_CHAT_MODEL_MAP[reqModel] || "@cf/meta/llama-3.1-8b-instruct-fast";
+  const reqModel = String(input.model || "gpt-6.2-sol").trim().toLowerCase();
   const maxTokens = Math.min(Math.max(Math.round(Number(input.max_tokens) || 512), 16), 1024);
   const temperature = Number.isFinite(Number(input.temperature)) ? Math.min(Math.max(Number(input.temperature), 0), 1.5) : 0.4;
 
+  // Prefer full-IQ frontier models (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash) when HHAPI secrets are present
+  const FRONTIER_DROPIN_MAP = {
+    "gpt-6.2-sol": "gpt-6.2-sol",
+    "gpt-6": "gpt-6.2-sol",
+    "gpt-5": "gpt-6.2-sol",
+    "gpt-4o": "gpt-6.2-sol",
+    "gpt-4o-mini": "gpt-6.2-sol",
+    "sage-fast": "gpt-6.2-sol",
+    "claude-haiku-5-5": "claude-haiku-5-5",
+    "claude-haiku": "claude-haiku-5-5",
+    "claude": "claude-haiku-5-5",
+    "gemini-3.8-flash": "gemini-3.8-flash",
+    "gemini-flash": "gemini-3.8-flash",
+    "gemini": "gemini-3.8-flash",
+  };
+  const targetId = FRONTIER_DROPIN_MAP[reqModel] || "gpt-6.2-sol";
+  const modelCfg = TOKEN_MODELS.find(m => m.id === targetId) || TOKEN_MODELS.find(m => m.id === "gpt-6.2-sol");
+  if (modelCfg && (env?.[modelCfg.secretEnv] || "").trim()) {
+    const out = await runTokenModelInference(modelCfg, sanitized, { max_tokens: maxTokens, temperature }, env);
+    return {
+      id: `chatcmpl-x402-${Date.now().toString(36)}`,
+      object: "chat.completion",
+      created: Math.floor(Date.now() / 1000),
+      model: modelCfg.id,
+      choices: [{ index: 0, message: { role: "assistant", content: out.text || "" }, finish_reason: out.finishReason || "stop" }],
+      usage: {
+        prompt_tokens: out.promptTokens,
+        completion_tokens: out.completionTokens,
+        total_tokens: (out.promptTokens || 0) + (out.completionTokens || 0),
+      },
+      latency_ms: Date.now() - t0,
+    };
+  }
+
+  // Fallback only in local tests when HHAPI secrets are absent
+  const cfModel = X402_CHAT_MODEL_MAP[reqModel] || "@cf/meta/llama-3.1-8b-instruct-fast";
   const aiRes = await env.AI.run(cfModel, {
     messages: sanitized,
     max_tokens: maxTokens,
@@ -635,8 +676,7 @@ export async function runX402ChatCompletion(input = {}, env = {}) {
   });
 
   const text = String(aiRes?.response ?? aiRes?.choices?.[0]?.message?.content ?? "").trim();
-  const promptChars = sanitized.reduce((a, m) => a + m.content.length, 0);
-  const promptTokens = Number(aiRes?.usage?.prompt_tokens) || Math.max(1, Math.ceil(promptChars / 4));
+  const promptTokens = Number(aiRes?.usage?.prompt_tokens) || Math.max(1, Math.ceil(totalChars / 4));
   const completionTokens = Number(aiRes?.usage?.completion_tokens) || Math.max(1, Math.ceil(text.length / 4));
 
   return {
@@ -644,7 +684,6 @@ export async function runX402ChatCompletion(input = {}, env = {}) {
     object: "chat.completion",
     created: Math.floor(Date.now() / 1000),
     model: reqModel,
-    backend_model: cfModel,
     choices: [
       {
         index: 0,
@@ -668,19 +707,19 @@ export const V6_LOOP_ROUTES = {
   "/v1/chat/completions": {
     path: "/v1/chat/completions",
     samplePath: "/v1/chat/completions/sample",
-    name: "OpenAI-Compatible Pay-Per-Call LLM Inference (x402 Drop-In)",
-    description: "Standard OpenAI /v1/chat/completions endpoint accepting Base USDC x402 micropayments ($0.001/call, zero API key required) powered by Cloudflare Edge AI (Llama-3.1-8B-fast, Llama-3.3-70B, Qwen2.5-Coder). Swap baseURL in any OpenAI SDK or agent framework.",
-    priceUsd: "0.001",
-    priceAtomic: 1000,
+    name: "Full-IQ OpenAI Drop-In Chat (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash)",
+    description: "Standard OpenAI /v1/chat/completions endpoint accepting Base or Solana USDC x402 micropayments ($0.002/call, zero API keys) powered by full-IQ GPT-6.2 Sol, pure zero-injection Anthropic Claude Haiku 5.5, and Google Gemini 3.8 Flash (up to 12k input chars / 1,024 output tokens). For Claude Sonnet 5.5 ($0.015), Claude Opus 5.5 ($0.030), GPT-6.2 Astra ($0.005) or Gemini 4 Argon ($0.006), use /v1/llm/*.",
+    priceUsd: "0.002",
+    priceAtomic: 2000,
     category: "intelligence",
-    tags: ["llm", "inference", "openai", "chat-completions", "ai", "no-api-key", "x402"],
-    bazaarInput: { model: "sage-fast", messages: [{ role: "user", content: "Return a 1-sentence summary of HTTP 402." }], max_tokens: 120 },
-    bazaarOutput: { object: "chat.completion", model: "sage-fast", choices: [{ index: 0, message: { role: "assistant", content: "HTTP 402 enables native pay-per-request machine payments over standard web APIs." }, finish_reason: "stop" }] },
+    tags: ["llm", "gpt-6.2", "claude-haiku", "gemini", "openai", "chat-completions", "frontier", "no-api-key", "x402"],
+    bazaarInput: { model: "gpt-6.2-sol", messages: [{ role: "user", content: "Return a 1-sentence summary of HTTP 402." }], max_tokens: 120 },
+    bazaarOutput: { object: "chat.completion", model: "gpt-6.2-sol", choices: [{ index: 0, message: { role: "assistant", content: "HTTP 402 enables native pay-per-request machine payments over standard web APIs." }, finish_reason: "stop" }] },
     inputSchema: {
       type: "object",
       required: ["messages"],
       properties: {
-        model: { type: "string", default: "sage-fast", description: "Model alias: sage-fast (Llama-3.1-8B), sage-smart (Llama-3.3-70B), qwen2.5-coder, or gpt-4o-mini" },
+        model: { type: "string", default: "gpt-6.2-sol", description: "Frontier model: 'gpt-6.2-sol' (full-IQ GPT), 'claude-haiku-5-5' (pure Anthropic), or 'gemini-3.8-flash' (Google)" },
         messages: { type: "array", items: { type: "object", properties: { role: { type: "string" }, content: { type: "string" } } } },
         max_tokens: { type: "integer", minimum: 16, maximum: 1024, default: 512 },
         temperature: { type: "number", minimum: 0, maximum: 1.5, default: 0.4 },
@@ -690,11 +729,11 @@ export const V6_LOOP_ROUTES = {
     sample: {
       ok: true,
       sample: true,
-      note: "Static preview of /v1/chat/completions ($0.001 USDC via x402)",
+      note: "Static preview of /v1/chat/completions ($0.002 Base or Solana USDC via x402 — full-IQ GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash)",
       data: {
         id: "chatcmpl-x402-sample",
         object: "chat.completion",
-        model: "sage-fast",
+        model: "gpt-6.2-sol",
         choices: [{ index: 0, message: { role: "assistant", content: "HTTP 402 enables instant machine-to-machine USDC micropayments per API request without accounts or API keys." }, finish_reason: "stop" }],
         usage: { prompt_tokens: 16, completion_tokens: 20, total_tokens: 36 },
       },

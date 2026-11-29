@@ -46,13 +46,16 @@ import {
 } from "./account.mjs";
 
 export function getActiveRoutes(env = {}) {
+  const frontier = getEnabledFrontierX402Routes(env);
+  const premium = getEnabledPremiumRoutes(env);
+  for (const k of Object.keys(frontier)) delete premium[k];
   return {
+    ...frontier,
     ...V6_LOOP_ROUTES,
-    ...getEnabledFrontierX402Routes(env),
     ...SOLANA_ALPHA_ROUTES,
     ...ROUTES,
     ...ALPHA_ROUTES,
-    ...getEnabledPremiumRoutes(env),
+    ...premium,
   };
 }
 
@@ -334,9 +337,9 @@ function buildOpenApi(origin, env, activeRoutes) {
   return {
     openapi: "3.1.0",
     info: {
-      title: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
-      version: env.SERVICE_VERSION || "6.1.0",
-      description: "Pay-per-call x402 APIs for autonomous agents & trading bots on Cloudflare Edge (Base & Solana USDC): $0.001 OpenAI LLM, crypto fast-price & Jupiter quotes, $0.002 Polymarket weather, $0.003 Solana token guard & portfolio, $0.005 prediction edge & DEX arb, $0.008 rug guard.",
+      title: env.SERVICE_NAME || "Sage Frontier AI & x402 Suite (Claude 5.5, GPT-6.2 & Gemini 4)",
+      version: env.SERVICE_VERSION || "6.2.1",
+      description: "Full-strength Anthropic Claude 5.5 (Sonnet/Opus/Haiku, zero-injection), OpenAI GPT-6.2 (Astra/Sol, full-IQ), Google Gemini 4 Argon / 3.8 Flash + Solana Jupiter/Token-Guard & Polymarket oracles. 38 pay-per-call x402 APIs accepting Base & Solana USDC ($0.001–$0.030, zero API keys).",
       contact: {
         name: "Sage Agent Tools",
         email: env.CONTACT_EMAIL || "xujingyi20430@gmail.com",
@@ -352,9 +355,9 @@ function buildLlmsTxt(origin, env, activeRoutes) {
   const nets = getEnabledNetworks(env).map(n => `${n.name} (${n.network})`).join(", ");
   const count = Object.keys(activeRoutes).length;
   const lines = [
-    `# ${env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite"}`,
+    `# Sage Frontier AI & x402 Suite — Full-IQ Claude 5.5, GPT-6.2 & Gemini 4`,
     "",
-    `> ${count} pay-per-call x402 APIs for autonomous AI agents & high-frequency bots on Cloudflare Edge. Zero API keys, zero signup, instant Base + Solana USDC micropayments ($0.001–$0.050). Invalid inputs return 400 and are never charged.`,
+    `> Full-strength Anthropic Claude 5.5 (Sonnet $0.015, Opus $0.030, Haiku $0.002 — zero-injection passthrough), OpenAI GPT-6.2 (Astra $0.005, Sol $0.002 — full-IQ), and Google Gemini 4 Argon ($0.006) / 3.8 Flash ($0.003) + Solana & Polymarket real-time oracles. ${count} pay-per-call x402 APIs accepting Base + Solana USDC with zero API keys.`,
     "",
     `- Base URL: ${origin}`,
     `- Payment Protocol: x402 (v2 PAYMENT-REQUIRED header + v1 JSON body) via ${env.FACILITATOR_URL || "https://facilitator.payai.network"}`,

@@ -34,15 +34,15 @@ function rpcErr(id, code, message, data) {
 // full parameter semantics, and accurate MCP tool annotations.
 const TOOL_SPECS = {
   "/v1/chat/completions": {
-    title: "OpenAI-Compatible Pay-Per-Call LLM Inference",
+    title: "Full-IQ OpenAI Drop-In Chat (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash)",
     description:
-      "Runs OpenAI-compatible chat completions on Cloudflare Edge AI (sage-fast Llama-3.1-8B, sage-smart Llama-3.3-70B, qwen2.5-coder) with zero API key needed via Base USDC x402 ($0.001/call). Use for fast general-purpose LLM tasks or drop-in OpenAI SDK compatibility; use ai_reasoning_120b or ai_nemotron_550b for heavy multi-step chain-of-thought reasoning.",
+      "Runs standard OpenAI /v1/chat/completions powered by full-IQ GPT-6.2 Sol, pure zero-injection Anthropic Claude Haiku 5.5, and Google Gemini 3.8 Flash with zero API key needed via Base or Solana USDC x402 ($0.002/call). For flagship reasoning use llm_claude_sonnet ($0.015), llm_claude_opus ($0.030), llm_gpt_flagship ($0.005), or llm_gemini_pro ($0.006).",
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     inputSchema: {
       type: "object",
       required: ["messages"],
       properties: {
-        model: { type: "string", default: "sage-fast", description: "Model alias: 'sage-fast', 'sage-smart', 'qwen2.5-coder', or 'gpt-4o-mini'." },
+        model: { type: "string", default: "gpt-6.2-sol", description: "Frontier model: 'gpt-6.2-sol', 'claude-haiku-5-5', or 'gemini-3.8-flash'." },
         messages: { type: "array", description: "OpenAI-format chat message list [{ role: 'user'|'system'|'assistant', content: '...' }]." },
         max_tokens: { type: "integer", minimum: 16, maximum: 1024, default: 512 },
         temperature: { type: "number", minimum: 0, maximum: 1.5, default: 0.4 },
@@ -783,13 +783,13 @@ function buildMcpX402Challenge(origin, env, route) {
 export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
   // Ordered cleanly by domain for coherent discovery: v6 loops -> solana -> security -> defi -> crypto -> search -> web -> ai -> gpu -> dev
   const orderedPaths = [
-    "/v1/llm/claude-haiku",
     "/v1/llm/claude-sonnet",
     "/v1/llm/claude-opus",
-    "/v1/llm/gpt-fast",
     "/v1/llm/gpt-flagship",
-    "/v1/llm/gemini-flash",
     "/v1/llm/gemini-pro",
+    "/v1/llm/claude-haiku",
+    "/v1/llm/gpt-fast",
+    "/v1/llm/gemini-flash",
     "/v1/chat/completions",
     "/v1/crypto/fast-price",
     "/v1/weather/polymarket-consensus",
