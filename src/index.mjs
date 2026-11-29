@@ -454,7 +454,7 @@ export default {
     }
 
     if (path === "/mcp") {
-      return handleMcpRequest({ request, origin, env, activeRoutes });
+      return handleMcpRequest({ request, origin, env, ctx, activeRoutes });
     }
 
     if (path === "/robots.txt") {

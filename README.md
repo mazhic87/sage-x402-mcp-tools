@@ -67,16 +67,29 @@ BASE_PRIVATE_KEY=0x... npx x402-llm-proxy
 SAGE_API_KEY=sk-sage-... npx x402-llm-proxy
 ```
 
-### 2. Claude Desktop / Cursor / Cline / Windsurf / OpenClaw (Remote MCP)
+### 2. Claude Desktop / Cursor / Cline / Windsurf / Cherry Studio (Remote MCP)
 
-Connect directly to the live Streamable HTTP MCP server (39 tools, zero local setup — see [`llms-install.md`](./llms-install.md) for Cline one-click install):
+Connect directly to the live Streamable HTTP MCP server (**40 tools**: 2 free discovery/sample tools + 38 paid tools — see [`llms-install.md`](./llms-install.md) for Cline one-click install):
 
+- **Browse tools & preview free samples (zero key)** or **autonomous x402 keyless agents**:
 ```json
 {
   "mcpServers": {
     "sage-x402-tools": {
       "type": "http",
       "url": "https://sagex402.xyz/mcp"
+    }
+  }
+}
+```
+
+- **Standard MCP users (Cline / Cursor / Claude Desktop / Windsurf / Cherry Studio — no x402 wallet needed)**: grab a prepaid `sk-sage-...` key from [`https://sagex402.xyz/topup`](https://sagex402.xyz/topup) (Base or Solana USDC from 0.10 USDC) and pass it right in the URL (`?api_key=sk-sage-...`) or via `Authorization: Bearer sk-sage-...`:
+```json
+{
+  "mcpServers": {
+    "sage-x402-tools": {
+      "type": "http",
+      "url": "https://sagex402.xyz/mcp?api_key=sk-sage-YOUR_KEY"
     }
   }
 }

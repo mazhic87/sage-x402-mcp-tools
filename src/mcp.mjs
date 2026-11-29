@@ -2,7 +2,8 @@
 // Lets Claude Desktop, Cursor, OpenClaw, ElizaOS, LangChain & AgentKit connect directly to POST /mcp
 // and passes automated x402 MCP probers and TDQS tool-definition quality audits.
 
-import { verifyAndSettleX402, BASE_CAIP2, BASE_USDC_ASSET, SOLANA_CAIP2, SOLANA_USDC_ASSET, DEFAULT_PAYAI_SOLANA_FEE_PAYER } from "./x402.mjs";
+import { verifyAndSettleX402, BASE_CAIP2, BASE_USDC_ASSET, SOLANA_CAIP2, SOLANA_USDC_ASSET, DEFAULT_PAYAI_SOLANA_FEE_PAYER, logX402Event } from "./x402.mjs";
+import { extractBearerKey, executePaidRouteWithApiKey } from "./keys.mjs";
 
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 
@@ -776,11 +777,17 @@ function buildMcpX402Challenge(origin, env, route) {
       mimeType: "application/json",
     },
     accepts,
+    prepaid_api_key: {
+      hint: "For standard MCP clients (Cline, Cursor, Claude Desktop, Windsurf, Cherry Studio) without an x402 wallet, generate a prepaid sk-sage-... key with Base or Solana USDC (from 0.10 USDC, no credit card, no KYC) and pass it via Authorization header, X-API-Key header, or ?api_key= query parameter.",
+      topup_url: `${origin}/topup`,
+      mcp_url_example: `${origin}/mcp?api_key=sk-sage-YOUR_KEY`,
+      header_example: "Authorization: Bearer sk-sage-YOUR_KEY",
+    },
     free_sample_url: `${origin}${route.samplePath}`,
   };
 }
 
-export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
+export async function handleMcpRequest({ request, origin, env, ctx, activeRoutes }) {
   // Ordered cleanly by domain for coherent discovery: v6 loops -> solana -> security -> defi -> crypto -> search -> web -> ai -> gpu -> dev
   const orderedPaths = [
     "/v1/llm/claude-sonnet",
@@ -836,16 +843,22 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
       protocol: "mcp-streamable-http",
       mcp_protocol_version: MCP_PROTOCOL_VERSION,
       endpoint: `${origin}/mcp`,
-      payment_protocol: "x402 (Base Mainnet USDC, eip155:8453)",
-      pay_to: (env.PAY_TO_EVM || "").trim() || null,
-      tools_count: routes.length + 1,
+      authentication: {
+        standard_mcp_clients: `Prepaid API key (sk-sage-... from ${origin}/topup) via 'Authorization: Bearer sk-sage-...', 'X-API-Key: sk-sage-...', or URL query '?api_key=sk-sage-...'`,
+        x402_keyless_agents: "Dual-chain x402 v2 pay-per-call (Base Mainnet USDC eip155:8453 & Solana Mainnet USDC solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PAYMENT-SIGNATURE header or params._meta['x402/payment']",
+      },
+      pay_to_base: (env.PAY_TO_EVM || "").trim() || null,
+      pay_to_solana: (env.PAY_TO_SOLANA || "").trim() || null,
+      tools_count: routes.length + 2,
+      free_tools: ["catalog_list_tools", "get_free_sample"],
       discovery: {
         well_known_mcp: `${origin}/.well-known/mcp.json`,
         well_known_x402: `${origin}/.well-known/x402`,
         openapi: `${origin}/openapi.json`,
         llms_txt: `${origin}/llms.txt`,
+        topup_console: `${origin}/topup`,
       },
-      usage: "Send JSON-RPC 2.0 POST requests (initialize, tools/list, tools/call) to /mcp. Include PAYMENT-SIGNATURE or X-PAYMENT header (or params._meta['x402/payment']) for paid Base USDC execution.",
+      usage: `Send JSON-RPC 2.0 POST requests (initialize, tools/list, tools/call) to ${origin}/mcp. Standard MCP clients (Cline/Cursor/Claude Desktop) can authenticate with ?api_key=sk-sage-... or Authorization: Bearer sk-sage-...; autonomous x402 agents can pay per call with zero API key via Base or Solana USDC.`,
     }, null, 2), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
@@ -883,7 +896,7 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: "sage-x402-tools", title: serviceName, version: serviceVersion },
       instructions:
-        `Connected to ${serviceName} (${routes.length} stateless pay-per-call x402 tools across security, defi, crypto, search, web, ai, gpu, and dev domains plus 1 free discovery tool). Call 'catalog_list_tools' for free to browse prices and free sample URLs. Calling any paid tool without an x402 payment proof safely returns an unpaid x402 v2 quote challenge and never charges; invalid inputs return 400 uncharged.`,
+        `Connected to ${serviceName} (${routes.length} pay-per-call AI, Solana, Polymarket, and DeFi tools plus 2 free discovery/sample tools). Call 'catalog_list_tools' or 'get_free_sample' for free with zero credentials. To run paid tools: (1) Standard MCP clients (Cline, Cursor, Claude Desktop, Windsurf, Cherry Studio) can pass a prepaid sk-sage-... API key from ${origin}/topup (Base or Solana USDC, from 0.10 USDC, no credit card) via 'Authorization: Bearer sk-sage-...', 'X-API-Key', or URL query '${origin}/mcp?api_key=sk-sage-...'; (2) Autonomous x402 agents can settle per call with zero API key using Base or Solana USDC.`,
     });
   }
 
@@ -892,19 +905,41 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
       {
         name: "catalog_list_tools",
         description:
-          "Lists all available Sage x402 tools with exact Base USDC prices, categories, direct HTTP endpoints, example inputs, and free preview URLs. Use first to discover pricing or filter tools by category before calling a paid tool. Free, read-only, stateless, and requires no x402 payment or API key.",
+          `Lists all ${routes.length} available Sage Frontier AI, Solana, Polymarket, and DeFi tools with exact Base & Solana USDC prices, categories, direct HTTP endpoints, example inputs, and free preview URLs. Free, read-only, stateless, and requires no API key or payment.`,
         inputSchema: {
           type: "object",
           properties: {
             category: {
               type: "string",
               enum: ["verification", "finance", "data", "intelligence", "tools"],
-              description: "Optional category filter ('verification', 'finance', 'data', 'intelligence', or 'tools'). Omit to list all 22 paid tools.",
+              description: `Optional category filter ('verification', 'finance', 'data', 'intelligence', or 'tools'). Omit to list all ${routes.length} paid tools.`,
             },
           },
         },
         annotations: {
-          title: "List Tool Catalog & x402 Pricing",
+          title: "List Tool Catalog & Pricing (Free)",
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        },
+      },
+      {
+        name: "get_free_sample",
+        description:
+          "Returns a free, zero-cost sample response schema and example input for any Sage tool (e.g. 'solana_token_guard', 'solana_jupiter_quote', 'weather_polymarket_consensus', 'security_pre_trade_audit', 'crypto_fast_price') so MCP clients can inspect exact output fields before spending credits. Free, read-only, requires no API key or payment.",
+        inputSchema: {
+          type: "object",
+          required: ["tool_name"],
+          properties: {
+            tool_name: {
+              type: "string",
+              description: "Tool name from catalog_list_tools (e.g. 'solana_token_guard', 'weather_polymarket_consensus', 'crypto_fast_price').",
+            },
+          },
+        },
+        annotations: {
+          title: "Preview Tool Output Sample (Free)",
           readOnlyHint: true,
           destructiveHint: false,
           idempotentHint: true,
@@ -915,7 +950,7 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
         const spec = TOOL_SPECS[r.path];
         const baseDesc = spec ? spec.description : r.description;
         const behaviorNote =
-          `Read-only, stateless; costs $${r.priceUsd} Base USDC via x402 (unpaid calls return a v2 quote challenge without charging; invalid inputs return 400 uncharged).`;
+          `Read-only, stateless; costs $${r.priceUsd} USDC via prepaid API key (${origin}/topup) or keyless Base/Solana x402 (unpaid calls return a quote challenge without charging; invalid inputs return 400 uncharged).`;
         return {
           name: routeToToolName(r.path),
           description: `${baseDesc} ${behaviorNote}`,
@@ -930,6 +965,9 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
               network: BASE_CAIP2,
               asset: BASE_USDC_ASSET,
               payTo: (env.PAY_TO_EVM || "").trim(),
+              solana_network: SOLANA_CAIP2,
+              solana_asset: SOLANA_USDC_ASSET,
+              solana_payTo: (env.PAY_TO_SOLANA || "").trim() || null,
             },
             x402: {
               price_usdc: r.priceUsd,
@@ -937,6 +975,9 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
               network: BASE_CAIP2,
               asset: BASE_USDC_ASSET,
               pay_to: (env.PAY_TO_EVM || "").trim(),
+              solana_network: SOLANA_CAIP2,
+              solana_pay_to: (env.PAY_TO_SOLANA || "").trim() || null,
+              prepaid_topup_url: `${origin}/topup`,
               endpoint: `${origin}${r.path}`,
               sample_url: `${origin}${r.samplePath}`,
             },
@@ -970,12 +1011,49 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
           text: JSON.stringify({
             service: serviceName,
             version: serviceVersion,
+            auth_modes: {
+              prepaid_api_key: `Generate sk-sage-... key at ${origin}/topup (Base or Solana USDC from 0.10 USDC) and pass via 'Authorization: Bearer sk-sage-...' or '${origin}/mcp?api_key=sk-sage-...'`,
+              x402_keyless: "Base USDC (eip155:8453) or Solana USDC (solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp) via PayAI facilitator",
+            },
             payment_network: BASE_CAIP2,
             payment_asset: BASE_USDC_ASSET,
             pay_to: (env.PAY_TO_EVM || "").trim(),
+            solana_network: SOLANA_CAIP2,
+            solana_pay_to: (env.PAY_TO_SOLANA || "").trim() || null,
             facilitator: env.FACILITATOR_URL || "https://facilitator.payai.network",
             total_tools: items.length,
             tools: items,
+          }, null, 2),
+        }],
+      });
+    }
+
+    if (toolName === "get_free_sample") {
+      const reqTool = String(args.tool_name || "").trim();
+      const target = routes.find(r => routeToToolName(r.path) === reqTool || r.path === reqTool);
+      if (!target) {
+        return rpcOk(id, {
+          isError: true,
+          content: [{
+            type: "text",
+            text: `Unknown tool '${reqTool}'. Call 'catalog_list_tools' first to see all ${routes.length} available tool names (e.g. 'solana_token_guard', 'weather_polymarket_consensus', 'crypto_fast_price').`,
+          }],
+        });
+      }
+      return rpcOk(id, {
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            tool_name: routeToToolName(target.path),
+            name: target.name,
+            price_usdc: target.priceUsd,
+            endpoint: `${origin}${target.path}`,
+            example_input: target.bazaarInput,
+            sample_output: target.sample,
+            how_to_run_live: {
+              standard_mcp_clients: `Get a prepaid key at ${origin}/topup (Base/Solana USDC, min 0.10 USDC) and connect to ${origin}/mcp?api_key=sk-sage-YOUR_KEY`,
+              x402_agents: "Send PAYMENT-SIGNATURE header (Base or Solana USDC) with zero API key.",
+            },
           }, null, 2),
         }],
       });
@@ -987,7 +1065,7 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
     }
 
     const metaPay = params?._meta?.["x402/payment"] || params?._meta?.x402_payment || args._x402_payment;
-    const hasPayment = Boolean(
+    const hasX402Payment = Boolean(
       request.headers.get("payment-signature") ||
       request.headers.get("x-payment") ||
       request.headers.get("x-agentictrade-key") ||
@@ -995,15 +1073,53 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
       metaPay
     );
 
-    if (!hasPayment) {
+    const metaApiKey = String(params?._meta?.api_key || params?._meta?.sageApiKey || args._api_key || "").trim();
+    const bearerKey = extractBearerKey(request) || (metaApiKey.startsWith("sk-sage-") ? metaApiKey : null);
+
+    // Path 1: Standard MCP clients (Cline, Cursor, Claude Desktop, Windsurf, Cherry Studio) using prepaid sk-sage-... API key
+    if (bearerKey && !hasX402Payment) {
+      const t0 = Date.now();
+      const keyHeaders = new Headers(request.headers);
+      keyHeaders.set("authorization", `Bearer ${bearerKey}`);
+      const cleanArgs = { ...args };
+      delete cleanArgs._x402_payment;
+      delete cleanArgs._api_key;
+      const synthKeyReq = new Request(`${origin}${route.path}`, { method: "POST", headers: keyHeaders });
+      const keyRes = await executePaidRouteWithApiKey({
+        request: synthKeyReq,
+        env,
+        route,
+        executeHandler: async () => await route.handler(cleanArgs, env),
+      });
+      if (ctx) {
+        logX402Event(env, ctx, {
+          path: route.path,
+          method: "MCP",
+          event: keyRes.ok ? "mcp_api_key_200" : `mcp_api_key_${keyRes.status}`,
+          network: "prepaid_key",
+          priceAtomic: route.priceAtomic,
+          latencyMs: Date.now() - t0,
+          ua: request.headers.get("user-agent") || "",
+        });
+      }
+      const keyText = await keyRes.text();
+      return rpcOk(id, {
+        isError: !keyRes.ok,
+        content: [{ type: "text", text: keyText }],
+      });
+    }
+
+    // Path 2: Unauthenticated probe -> return standard x402 v2 dual-chain challenge + clear prepaid MCP setup hint
+    if (!hasX402Payment) {
       const challenge = buildMcpX402Challenge(origin, env, route);
       return rpcOk(id, {
         isError: true,
         structuredContent: challenge,
-        content: [{ type: "text", text: JSON.stringify(challenge) }],
+        content: [{ type: "text", text: JSON.stringify(challenge, null, 2) }],
       });
     }
 
+    // Path 3: Autonomous x402 keyless payment settlement (Base or Solana USDC)
     const fwdHeaders = new Headers(request.headers);
     if (metaPay && !fwdHeaders.get("payment-signature")) {
       const encoded = typeof metaPay === "string" ? metaPay : btoa(JSON.stringify(metaPay));
@@ -1011,11 +1127,13 @@ export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
     }
     const cleanArgs = { ...args };
     delete cleanArgs._x402_payment;
+    delete cleanArgs._api_key;
 
     const synthReq = new Request(`${origin}${route.path}`, { method: "POST", headers: fwdHeaders });
     const paidRes = await verifyAndSettleX402({
       request: synthReq,
       env,
+      ctx,
       route,
       resourceUrl: `${origin}${route.path}`,
       executeHandler: async () => await route.handler(cleanArgs, env),

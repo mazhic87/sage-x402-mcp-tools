@@ -759,6 +759,11 @@ export function extractBearerKey(request) {
   }
   const xk = (request.headers.get("x-api-key") || "").trim();
   if (xk.startsWith("sk-sage-")) return xk;
+  try {
+    const u = new URL(request.url);
+    const qk = (u.searchParams.get("api_key") || u.searchParams.get("sageApiKey") || u.searchParams.get("key") || "").trim();
+    if (qk.startsWith("sk-sage-")) return qk;
+  } catch {}
   return null;
 }
 
@@ -1835,7 +1840,7 @@ export async function executePaidRouteWithApiKey({ request, env, route, executeH
   const costMicros = Number(route.priceAtomic || 0);
   if (keyRow.balance_micros < costMicros) {
     return openaiErr(
-      `Insufficient key balance ($${microsToUsdStr(keyRow.balance_micros)} < $${route.priceUsd}). Top up Base USDC in Wallet & Billing.`,
+      `Insufficient key balance ($${microsToUsdStr(keyRow.balance_micros)} < $${route.priceUsd}). Top up Base or Solana USDC at https://sagex402.xyz/topup`,
       "insufficient_quota",
       "insufficient_quota",
       402

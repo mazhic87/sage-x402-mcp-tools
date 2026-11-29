@@ -24,9 +24,23 @@ Add the following entry to your MCP settings file (`cline_mcp_settings.json`, `~
 }
 ```
 
-### Optional: Authenticated Prepaid Mode (Skip Per-Call x402 Signatures)
+### Optional: Authenticated Prepaid Mode for Standard MCP Clients (Recommended for Cline / Cursor / Claude Desktop / Windsurf / Cherry Studio)
 
-Generate a prepaid API key (`sk-sage-...`) with Base or Solana USDC at `https://sagex402.xyz/topup` (starting from 0.10 USDC, no credit card, no KYC), then pass it as a header:
+Standard MCP clients do not carry an x402 signing wallet. Generate a prepaid API key (`sk-sage-...`) with Base or Solana USDC at `https://sagex402.xyz/topup` (starting from 0.10 USDC, no credit card, no KYC), then connect using **either** a URL query parameter (works in every MCP client) **or** an HTTP header:
+
+**Method A — Single URL (Easiest, works even in clients without custom header support):**
+
+```json
+{
+  "mcpServers": {
+    "sage-x402-tools": {
+      "url": "https://sagex402.xyz/mcp?api_key=sk-sage-YOUR_KEY"
+    }
+  }
+}
+```
+
+**Method B — Authorization Header:**
 
 ```json
 {
@@ -40,6 +54,8 @@ Generate a prepaid API key (`sk-sage-...`) with Base or Solana USDC at `https://
   }
 }
 ```
+
+> Free discovery tools (`catalog_list_tools` and `get_free_sample`) work immediately with zero API key and zero payment. Autonomous x402 agents can also call all 38 paid tools directly with zero API key via Base or Solana USDC.
 
 ## Option 2: Self-Host Locally (Node.js >= 20 or Cloudflare Workers)
 
