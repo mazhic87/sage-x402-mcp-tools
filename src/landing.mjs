@@ -121,8 +121,8 @@ export async function renderLandingHtml(origin, env, activeRoutes, networks) {
     "/v1/crypto/fast-price",
     "/v1/weather/polymarket-consensus",
     "/v1/markets/prediction-edge",
-    "/v1/crypto/pre-trade-audit",
-    "/v1/crypto/base-dex-arb",
+    "/v1/security/pre-trade-audit",
+    "/v1/defi/base-dex-arb",
     "/v1/crypto/funding-arb",
     "/v1/search/web-live",
   ]);

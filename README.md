@@ -39,8 +39,8 @@ Settle per request in **Base USDC** (`eip155:8453`) or **Solana USDC** (`solana:
 | `POST /v1/crypto/fast-price` | `0.001` | 15s | Multi-venue median spot price & spread bps (Coinbase/Kraken/OKX/Hyperliquid) |
 | `POST /v1/weather/polymarket-consensus` | `0.002` | 120s | 5-model ECMWF/GFS/ICON/GEM/NOAA consensus + Polymarket CDF brackets |
 | `POST /v1/markets/prediction-edge` | `0.005` | 45s | Polymarket + Kalshi live spreads & cross-venue divergences |
-| `POST /v1/crypto/pre-trade-audit` | `0.008` | Live | Multi-chain EVM honeypot, tax & liquidity rug-guard audit |
-| `POST /v1/crypto/base-dex-arb` | `0.005` | Live | Base Mainnet Aerodrome / Uniswap / PancakeSwap arbitrage scanner |
+| `POST /v1/security/pre-trade-audit` | `0.008` | Live | Multi-chain EVM honeypot, tax & liquidity rug-guard audit |
+| `POST /v1/defi/base-dex-arb` | `0.005` | Live | Base Mainnet Aerodrome / Uniswap / PancakeSwap arbitrage scanner |
 | `POST /v1/crypto/funding-arb` | `0.005` | Live | Cross-exchange perpetual funding rate arbitrage scanner |
 | `POST /v1/search/web-live` | `0.010` | Live | Live web search & structured citation extraction |
 
