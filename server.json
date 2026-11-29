@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mazhic87/sage-x402-mcp-tools",
   "title": "Sage Agent x402 Tools",
-  "description": "22 Base USDC x402 tools: DeFi honeypot guard, DEX arb, Tavily/Exa search, 550B AI & FLUX GPU.",
-  "version": "5.0.0",
+  "description": "29 Base USDC x402 tools: $0.001 OpenAI LLM & crypto price oracle, $0.002 Polymarket weather, $0.005 prediction edge & DEX arb, $0.008 rug guard.",
+  "version": "6.0.0",
   "websiteUrl": "https://sage-x402-tools.sage-ibis.workers.dev",
   "repository": {
     "url": "https://github.com/mazhic87/sage-x402-mcp-tools",
