@@ -360,16 +360,19 @@ ${renderHeader("topup")}
 
   <section class="card">
     <h3>2. Quick Checkout &mdash; Alipay &middot; WeChat Pay &middot; PayPal &middot; Google Pay</h3>
-    <p class="muted" style="margin:0 0 12px">No crypto wallet required. Choose a credit pack and pay via Alipay, WeChat Pay, PayPal, or Google Pay &mdash; your API key is auto-generated if empty and credited automatically within seconds after payment.</p>
+    <p class="muted" style="margin:0 0 12px">No crypto wallet required. Enter any custom amount from <strong>&yen;1</strong> (or pick a preset) and pay via Alipay, WeChat Pay, PayPal, or Google Pay &mdash; your API key is auto-generated if empty and credited automatically within seconds.</p>
     <div class="presets">
-      <button type="button" class="sec" data-pack="p1">&yen;8 &rarr; $1.00</button>
-      <button type="button" class="sec sel" data-pack="p5">&yen;36 &rarr; $5.00</button>
-      <button type="button" class="sec" data-pack="p10">&yen;72 &rarr; $10.00</button>
+      <button type="button" class="sec" data-rmb="1">&yen;1 (~$0.13)</button>
+      <button type="button" class="sec" data-rmb="8">&yen;8 ($1.00)</button>
+      <button type="button" class="sec sel" data-rmb="36">&yen;36 ($5.00)</button>
+      <button type="button" class="sec" data-rmb="72">&yen;72 ($10.00)</button>
     </div>
     <div class="row">
-      <button type="button" id="btnFiatPay">Pay Now (Alipay / WeChat / PayPal)</button>
+      <input id="fiatRmb" class="mono" type="number" min="1" max="2000" step="1" value="36" placeholder="Custom CNY (min 1)" />
+      <button type="button" id="btnFiatPay">Pay &yen;36 Now (Alipay / WeChat / PayPal)</button>
       <button type="button" class="sec" id="btnFiatSync">Sync Paid Order</button>
     </div>
+    <div id="fiatPreview" class="muted" style="margin-top:8px;font-size:13px">Estimated credit: <strong>$5.000000 USDC</strong> (Min &yen;1, any integer CNY)</div>
     <div id="fiatMsg" class="notice"></div>
     <details style="margin-top:12px">
       <summary>Already paid on Afdian? Claim by Order Number</summary>
@@ -457,12 +460,26 @@ ${renderHeader("topup")}
   let currentKeyId = null;
   let fiatPollTimer = null;
 
-  const AFDIAN_PACKS = {
-    p1: { label: "¥8 ($1.00)", plan: "5dc7ae76ec0811f1a7a552540025c377", sku: "5dcba0f8ec0811f1bb1652540025c377" },
-    p5: { label: "¥36 ($5.00)", plan: "6e835b2aec0811f197b652540025c377", sku: "6e8805e4ec0811f196ed52540025c377" },
-    p10: { label: "¥72 ($10.00)", plan: "7ff63634ec0811f1a60952540025c377", sku: "7ffa3932ec0811f1b3eb52540025c377" }
-  };
-  let selectedPack = "p5";
+  const AFDIAN_UNIT_PLAN = "7782b2eeec0c11f1bdf052540025c377";
+  const AFDIAN_UNIT_SKU = "77866fd8ec0c11f1aa9552540025c377";
+  function calcFiatUsd(rmb) {
+    if (rmb === 8) return "1.000000";
+    if (rmb === 36) return "5.000000";
+    if (rmb === 72) return "10.000000";
+    if (rmb === 144) return "20.000000";
+    return (Math.floor((rmb / 7.6) * 1000000) / 1000000).toFixed(6);
+  }
+  function updateFiatPreview() {
+    const raw = Math.floor(Number($("fiatRmb").value));
+    if (!Number.isFinite(raw) || raw < 1 || raw > 2000) {
+      $("fiatPreview").innerHTML = "Enter an integer amount between <strong>&yen;1</strong> and <strong>&yen;2000</strong>.";
+      $("btnFiatPay").textContent = "Pay Now (Alipay / WeChat / PayPal)";
+      return;
+    }
+    const usd = calcFiatUsd(raw);
+    $("fiatPreview").innerHTML = "Estimated credit: <strong>$" + usd + " USDC</strong> (Min &yen;1, any integer CNY)";
+    $("btnFiatPay").textContent = "Pay ¥" + raw + " Now (Alipay / WeChat / PayPal)";
+  }
 
   const discoveredProviders = [];
   window.addEventListener("eip6963:announceProvider", (ev) => {
@@ -735,13 +752,20 @@ ${renderHeader("topup")}
     });
   });
 
-  document.querySelectorAll("[data-pack]").forEach((btn) => {
+  document.querySelectorAll("[data-rmb]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      document.querySelectorAll("[data-pack]").forEach((b) => b.classList.remove("sel"));
+      document.querySelectorAll("[data-rmb]").forEach((b) => b.classList.remove("sel"));
       btn.classList.add("sel");
-      selectedPack = btn.getAttribute("data-pack") || "p5";
+      $("fiatRmb").value = btn.getAttribute("data-rmb") || "36";
+      updateFiatPreview();
     });
   });
+  $("fiatRmb").addEventListener("input", () => {
+    const v = String(Math.floor(Number($("fiatRmb").value)));
+    document.querySelectorAll("[data-rmb]").forEach((b) => b.classList.toggle("sel", b.getAttribute("data-rmb") === v));
+    updateFiatPreview();
+  });
+  updateFiatPreview();
 
   async function ensureKeyAndId() {
     let k = keyInput.value.trim();
@@ -797,28 +821,33 @@ ${renderHeader("topup")}
   }
 
   $("btnFiatPay").addEventListener("click", async () => {
-    const pack = AFDIAN_PACKS[selectedPack] || AFDIAN_PACKS.p5;
+    const rmb = Math.floor(Number($("fiatRmb").value));
+    if (!Number.isFinite(rmb) || rmb < 1 || rmb > 2000) {
+      return showMsg($("fiatMsg"), "Enter a whole CNY amount between ¥1 and ¥2000.", "err");
+    }
+    $("fiatRmb").value = String(rmb);
+    const label = "¥" + rmb + " (~$" + Number(calcFiatUsd(rmb)).toFixed(2) + ")";
     $("btnFiatPay").disabled = true;
     // Open tab synchronously to avoid browser popup blockers
     const popup = window.open("about:blank", "_blank");
-    showMsg($("fiatMsg"), "Preparing checkout for " + pack.label + "...", "");
+    showMsg($("fiatMsg"), "Preparing checkout for " + label + "...", "");
     try {
       const { keyId } = await ensureKeyAndId();
-      const skuParam = encodeURIComponent(JSON.stringify([{ sku_id: pack.sku, count: 1 }]));
+      const skuParam = encodeURIComponent(JSON.stringify([{ sku_id: AFDIAN_UNIT_SKU, count: rmb }]));
       const checkoutUrl =
         "https://ifdian.net/order/create?product_type=1&plan_id=" +
-        encodeURIComponent(pack.plan) +
+        encodeURIComponent(AFDIAN_UNIT_PLAN) +
         "&sku=" + skuParam +
         "&custom_order_id=" + encodeURIComponent("sage_" + keyId);
 
       if (popup) {
         popup.location.href = checkoutUrl;
-        showMsg($("fiatMsg"), "Checkout opened in a new tab (" + pack.label + "). Scan with Alipay / WeChat Pay / PayPal — balance will auto-credit here within ~5 seconds after payment.", "");
+        showMsg($("fiatMsg"), "Checkout opened in a new tab (" + label + "). Scan with Alipay / WeChat Pay / PayPal — balance will auto-credit here within ~5 seconds after payment.", "");
       } else {
         const msgEl = $("fiatMsg");
         msgEl.textContent = "";
         msgEl.className = "notice show";
-        msgEl.appendChild(document.createTextNode("Checkout ready (" + pack.label + "): "));
+        msgEl.appendChild(document.createTextNode("Checkout ready (" + label + "): "));
         const a = document.createElement("a");
         a.href = checkoutUrl;
         a.target = "_blank";
