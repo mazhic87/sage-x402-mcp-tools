@@ -1,5 +1,6 @@
 // Dual-Version x402 Protocol (v2 Header + v1 JSON Body simultaneously!) via PayAI Free Facilitator
 // Matches settlement-verified PayAPI Market / x402scan / Coinbase Bazaar production format.
+import { logX402Event } from "./telemetry.mjs";
 
 export const BASE_USDC_ASSET = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const SOLANA_USDC_ASSET = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -262,11 +263,25 @@ function findMatchingRequirement(paymentPayload, acceptsV2, acceptsV1, rawHeader
   return { version: 2, req: acceptsV2.find(a => a.network === net) || acceptsV2[0] || null };
 }
 
-export async function verifyAndSettleX402({ request, env, route, resourceUrl, executeHandler }) {
+export async function verifyAndSettleX402({ request, env, ctx = null, route, resourceUrl, executeHandler }) {
+  const t0 = Date.now();
+  const ua = request.headers.get("user-agent") || "";
+  const emit = (event, extra = {}) =>
+    logX402Event(env, ctx, {
+      path: route?.path || "",
+      method: request.method,
+      event,
+      priceAtomic: route?.priceAtomic,
+      latencyMs: Date.now() - t0,
+      ua,
+      ...extra,
+    });
+
   const atSecret = (env.AGENTICTRADE_PROVIDER_SECRET || "").trim();
   const providedAtKey = request.headers.get("x-agentictrade-key") || request.headers.get("x-provider-key") || "";
   if (atSecret && providedAtKey && providedAtKey === atSecret) {
     const data = await executeHandler();
+    emit("provider_proxy", { network: "agentictrade" });
     return new Response(JSON.stringify({ ok: true, settlement: "provider_proxy", data }), {
       status: 200,
       headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
@@ -285,6 +300,7 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
   const sigV1 = request.headers.get("x-payment");
   const rawHeader = sigV2 || sigV1;
   if (!rawHeader || request.method === "HEAD") {
+    emit("402_quote");
     return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, headOnly: request.method === "HEAD" });
   }
 
@@ -292,11 +308,13 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
   try {
     paymentPayload = fromBase64Json(rawHeader);
   } catch {
+    emit("verify_failed", { reason: "malformed_base64" });
     return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage: "Malformed base64 payment header" });
   }
 
   const { version, req: matchedReq } = findMatchingRequirement(paymentPayload, acceptsV2, acceptsV1, !sigV2 && Boolean(sigV1));
   if (!matchedReq) {
+    emit("verify_failed", { reason: "unsupported_network" });
     return make402Response({ route, resourceUrl, acceptsV2, acceptsV1, errorMessage: "Unsupported payment network or scheme" });
   }
 
@@ -319,6 +337,7 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
     });
     verifyJson = await vr.json().catch(() => ({ isValid: false, invalidReason: `HTTP ${vr.status}` }));
   } catch (e) {
+    emit("502_facilitator", { network: matchedReq.network, reason: `verify_err:${e.message}` });
     return new Response(JSON.stringify({ error: "Facilitator verification unavailable", detail: e.message }), {
       status: 502,
       headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
@@ -326,12 +345,14 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
   }
 
   if (!verifyJson?.isValid) {
+    const reason = verifyJson?.invalidReason || verifyJson?.invalidMessage || "invalid";
+    emit("verify_failed", { network: matchedReq.network, reason });
     return make402Response({
       route,
       resourceUrl,
       acceptsV2,
       acceptsV1,
-      errorMessage: `Payment verification failed: ${verifyJson?.invalidReason || verifyJson?.invalidMessage || "invalid"}`,
+      errorMessage: `Payment verification failed: ${reason}`,
     });
   }
 
@@ -340,6 +361,7 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
   try {
     data = await executeHandler();
   } catch (e) {
+    emit("400_bad_input", { network: matchedReq.network, reason: e.message || "execution_failed" });
     return new Response(JSON.stringify({ ok: false, error: e.message || "Execution failed", charged: false }), {
       status: 400,
       headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
@@ -357,6 +379,7 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
     });
     settleJson = await sr.json().catch(() => ({ success: false, errorReason: `HTTP ${sr.status}` }));
   } catch (e) {
+    emit("502_facilitator", { network: matchedReq.network, reason: `settle_err:${e.message}` });
     return new Response(JSON.stringify({ error: "Facilitator settlement failed", detail: e.message }), {
       status: 502,
       headers: { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*" },
@@ -364,15 +387,18 @@ export async function verifyAndSettleX402({ request, env, route, resourceUrl, ex
   }
 
   if (!settleJson?.success) {
+    const reason = settleJson?.errorReason || settleJson?.error || "settlement_failed";
+    emit("settle_failed", { network: matchedReq.network, reason });
     return make402Response({
       route,
       resourceUrl,
       acceptsV2,
       acceptsV1,
-      errorMessage: `Payment settlement failed: ${settleJson?.errorReason || settleJson?.error || "settlement_failed"}`,
+      errorMessage: `Payment settlement failed: ${reason}`,
     });
   }
 
+  emit("paid_200", { network: matchedReq.network, reason: settleJson.transaction || settleJson.txHash || "ok" });
   const receiptHeader = toBase64Json(settleJson);
   return new Response(
     JSON.stringify({ ok: true, data, payment: { network: matchedReq.network, transaction: settleJson.transaction || settleJson.txHash || null } }),

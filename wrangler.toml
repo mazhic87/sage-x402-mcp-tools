@@ -8,7 +8,7 @@ FACILITATOR_URL = "https://facilitator.payai.network"
 PAY_TO_SOLANA = "GswD6zmVCTcjLVkgCzCTP9JgehARqhBfMQbTcdzLShet"
 PAY_TO_EVM = "0x9552e7d327499a5cfcf3b250bab908da447a2666"
 SERVICE_NAME = "Sage Agent Utility Suite"
-SERVICE_VERSION = "6.0.0"
+SERVICE_VERSION = "6.1.0"
 
 [ai]
 binding = "AI"

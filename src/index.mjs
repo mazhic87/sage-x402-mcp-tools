@@ -24,6 +24,8 @@ import {
 import { getEnabledPremiumRoutes } from "./premium.mjs";
 import { ALPHA_ROUTES } from "./alpha.mjs";
 import { V6_LOOP_ROUTES } from "./v6_loop.mjs";
+import { SOLANA_ALPHA_ROUTES } from "./solana_alpha.mjs";
+import { handleX402TelemetryReport, logX402Event } from "./telemetry.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLandingHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
 import {
@@ -43,7 +45,7 @@ import {
 } from "./account.mjs";
 
 export function getActiveRoutes(env = {}) {
-  return { ...V6_LOOP_ROUTES, ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
+  return { ...V6_LOOP_ROUTES, ...SOLANA_ALPHA_ROUTES, ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
 }
 
 export const ROUTES = {
@@ -323,7 +325,16 @@ function buildOpenApi(origin, env, activeRoutes) {
   }
   return {
     openapi: "3.1.0",
-    info: { title: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite", version: env.SERVICE_VERSION || "4.1.0", description: "Pay-per-call x402 GPU, frontier AI, live web search, and DeFi/KYB APIs for autonomous agents (Base USDC)." },
+    info: {
+      title: env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite",
+      version: env.SERVICE_VERSION || "6.1.0",
+      description: "Pay-per-call x402 APIs for autonomous agents & trading bots on Cloudflare Edge (Base & Solana USDC): $0.001 OpenAI LLM, crypto fast-price & Jupiter quotes, $0.002 Polymarket weather, $0.003 Solana token guard & portfolio, $0.005 prediction edge & DEX arb, $0.008 rug guard.",
+      contact: {
+        name: "Sage Agent Tools",
+        email: env.CONTACT_EMAIL || "xujingyi20430@gmail.com",
+        url: "https://github.com/mazhic87/sage-x402-mcp-tools",
+      },
+    },
     servers: [{ url: origin }],
     paths,
   };
@@ -335,11 +346,12 @@ function buildLlmsTxt(origin, env, activeRoutes) {
   const lines = [
     `# ${env.SERVICE_NAME || "Sage Agent Heavy-Compute & Utility Suite"}`,
     "",
-    `> ${count} pay-per-call x402 APIs for autonomous AI agents on Cloudflare Edge. No API keys, no signup, instant Base USDC micropayments. Invalid inputs return 400 and are never charged.`,
+    `> ${count} pay-per-call x402 APIs for autonomous AI agents & high-frequency bots on Cloudflare Edge. Zero API keys, zero signup, instant Base + Solana USDC micropayments ($0.001–$0.050). Invalid inputs return 400 and are never charged.`,
     "",
     `- Base URL: ${origin}`,
     `- Payment Protocol: x402 (v2 PAYMENT-REQUIRED header + v1 JSON body) via ${env.FACILITATOR_URL || "https://facilitator.payai.network"}`,
     `- Accepted Networks: ${nets || "Unconfigured"}`,
+    `- High-Volume Bots (Zero Signature Latency): Top up a prepaid Bearer API key via Base or Solana USDC at ${origin}/ or POST ${origin}/v1/keys/topup-solana`,
     `- OpenAPI Spec: ${origin}/openapi.json`,
     `- x402 Manifest: ${origin}/.well-known/x402`,
     `- MCP Manifest: ${origin}/.well-known/mcp.json`,
@@ -584,6 +596,10 @@ export default {
       return handleAuthRoutes({ request, env, path, origin });
     }
 
+    if (path === "/v1/admin/x402-telemetry" && request.method === "GET") {
+      return handleX402TelemetryReport({ request, env });
+    }
+
     if (path.startsWith("/v1/admin/")) {
       return handleAdminRoutes({ request, env, path });
     }
@@ -609,16 +625,28 @@ export default {
     const route = activeRoutes[path];
     if (route && (request.method === "POST" || request.method === "GET" || request.method === "HEAD")) {
       if (request.method !== "HEAD" && extractBearerKey(request) && !request.headers.get("payment-signature") && !request.headers.get("x-payment")) {
-        return executePaidRouteWithApiKey({
+        const t0 = Date.now();
+        const resp = await executePaidRouteWithApiKey({
           request,
           env,
           route,
           executeHandler: async () => await route.handler(await parseInput(request, url), env),
         });
+        logX402Event(env, ctx, {
+          path: route.path,
+          method: request.method,
+          event: resp.ok ? "api_key_200" : `api_key_${resp.status}`,
+          network: "prepaid_key",
+          priceAtomic: route.priceAtomic,
+          latencyMs: Date.now() - t0,
+          ua: request.headers.get("user-agent") || "",
+        });
+        return resp;
       }
       return verifyAndSettleX402({
         request,
         env,
+        ctx,
         route,
         resourceUrl: `${origin}${route.path}`,
         executeHandler: async () => await route.handler(await parseInput(request, url), env),

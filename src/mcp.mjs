@@ -2,7 +2,7 @@
 // Lets Claude Desktop, Cursor, OpenClaw, ElizaOS, LangChain & AgentKit connect directly to POST /mcp
 // and passes automated x402 MCP probers and TDQS tool-definition quality audits.
 
-import { verifyAndSettleX402, BASE_CAIP2, BASE_USDC_ASSET } from "./x402.mjs";
+import { verifyAndSettleX402, BASE_CAIP2, BASE_USDC_ASSET, SOLANA_CAIP2, SOLANA_USDC_ASSET, DEFAULT_PAYAI_SOLANA_FEE_PAYER } from "./x402.mjs";
 
 const MCP_PROTOCOL_VERSION = "2025-03-26";
 
@@ -91,6 +91,48 @@ const TOOL_SPECS = {
         query: { type: "string", description: "Optional keyword filter (e.g. 'bitcoin', 'fed', 'weather')." },
         min_volume_24h: { type: "number", minimum: 0, default: 0 },
         limit: { type: "integer", minimum: 1, maximum: 30, default: 12 },
+      },
+    },
+  },
+  "/v1/solana/jupiter-quote": {
+    title: "Solana Jupiter Multi-Hop Quote & Slippage Oracle",
+    description:
+      "Fetches a live Solana Jupiter v1 swap quote with multi-DEX route hops, exact output amount, price impact %, and MEV slippage risk ($0.001 Base or Solana USDC). Accepts symbols (SOL, USDC, JUP, BONK, WIF) or Base58 mints.",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        input_mint: { type: "string", default: "SOL", description: "Solana input mint or symbol (SOL, USDC, JUP, BONK, WIF, RAY)." },
+        output_mint: { type: "string", default: "USDC", description: "Solana output mint or symbol." },
+        ui_amount: { type: "number", description: "Human-readable input token quantity (e.g. 1.0)." },
+        slippage_bps: { type: "integer", default: 50, minimum: 1, maximum: 5000 },
+      },
+    },
+  },
+  "/v1/solana/token-guard": {
+    title: "Solana Token Sniper Guard & Top-10 Holder Audit",
+    description:
+      "Pre-snipe Solana SPL / Token-2022 rug guard fusing GoPlus Solana, Mainnet RPC mint/freeze authorities, Top-10 holder concentration %, LP lock %, Jupiter Price v3, and DexScreener into SAFE_TO_SNIPE / CAUTION / BLOCK_RUG ($0.003 USDC).",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      required: ["mint"],
+      properties: {
+        mint: { type: "string", description: "Solana Base58 token mint address (or symbol like JUP, BONK, WIF)." },
+      },
+    },
+  },
+  "/v1/solana/wallet-portfolio": {
+    title: "Solana Wallet & Smart-Money Portfolio Snapshot",
+    description:
+      "Real-time Solana wallet snapshot combining Mainnet RPC native SOL, SPL Token + Token-2022 balances, USDC ATA status, and Jupiter Price v3 USD portfolio valuation ($0.003 USDC).",
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true },
+    inputSchema: {
+      type: "object",
+      required: ["address"],
+      properties: {
+        address: { type: "string", description: "Solana Base58 wallet public key." },
+        limit: { type: "integer", default: 25, minimum: 1, maximum: 50 },
       },
     },
   },
@@ -683,7 +725,48 @@ const TOOL_SPECS = {
 
 function buildMcpX402Challenge(origin, env, route) {
   const payTo = (env.PAY_TO_EVM || "").trim();
+  const payToSol = (env.PAY_TO_SOLANA || "").trim();
   const resourceUrl = `${origin}${route.path}`;
+  const accepts = [];
+  if (/^0x[a-fA-F0-9]{40}$/.test(payTo)) {
+    accepts.push({
+      scheme: "exact",
+      network: BASE_CAIP2,
+      amount: String(route.priceAtomic),
+      maxAmountRequired: String(route.priceAtomic),
+      asset: BASE_USDC_ASSET,
+      payTo,
+      maxTimeoutSeconds: 60,
+      resource: resourceUrl,
+      description: route.description,
+      mimeType: "application/json",
+      extra: {
+        name: "USD Coin",
+        version: "2",
+        serviceName: route.name,
+        category: route.category,
+      },
+    });
+  }
+  if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(payToSol)) {
+    accepts.push({
+      scheme: "exact",
+      network: SOLANA_CAIP2,
+      amount: String(route.priceAtomic),
+      maxAmountRequired: String(route.priceAtomic),
+      asset: SOLANA_USDC_ASSET,
+      payTo: payToSol,
+      maxTimeoutSeconds: 60,
+      resource: resourceUrl,
+      description: route.description,
+      mimeType: "application/json",
+      extra: {
+        feePayer: DEFAULT_PAYAI_SOLANA_FEE_PAYER,
+        serviceName: route.name,
+        category: route.category,
+      },
+    });
+  }
   return {
     x402Version: 2,
     error: "Payment required",
@@ -692,37 +775,21 @@ function buildMcpX402Challenge(origin, env, route) {
       description: route.description,
       mimeType: "application/json",
     },
-    accepts: [
-      {
-        scheme: "exact",
-        network: BASE_CAIP2,
-        amount: String(route.priceAtomic),
-        maxAmountRequired: String(route.priceAtomic),
-        asset: BASE_USDC_ASSET,
-        payTo,
-        maxTimeoutSeconds: 60,
-        resource: resourceUrl,
-        description: route.description,
-        mimeType: "application/json",
-        extra: {
-          name: "USD Coin",
-          version: "2",
-          serviceName: route.name,
-          category: route.category,
-        },
-      },
-    ],
+    accepts,
     free_sample_url: `${origin}${route.samplePath}`,
   };
 }
 
 export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
-  // Ordered cleanly by domain for coherent discovery: security -> defi -> crypto -> search -> web -> ai -> gpu -> dev
+  // Ordered cleanly by domain for coherent discovery: v6 loops -> solana -> security -> defi -> crypto -> search -> web -> ai -> gpu -> dev
   const orderedPaths = [
     "/v1/chat/completions",
     "/v1/crypto/fast-price",
     "/v1/weather/polymarket-consensus",
     "/v1/markets/prediction-edge",
+    "/v1/solana/jupiter-quote",
+    "/v1/solana/token-guard",
+    "/v1/solana/wallet-portfolio",
     "/v1/security/pre-trade-audit",
     "/v1/defi/base-dex-arb",
     "/v1/crypto/token-intel",

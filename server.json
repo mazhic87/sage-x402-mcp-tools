@@ -2,8 +2,8 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mazhic87/sage-x402-mcp-tools",
   "title": "Sage Agent x402 Tools",
-  "description": "29 Base USDC x402 tools: $0.001 LLM & crypto oracle, $0.002 Polymarket weather, $0.008 rug guard",
-  "version": "6.0.0",
+  "description": "32 Base+Solana x402 tools: $0.001 LLM/price/Jupiter, $0.002 weather, $0.003 Sol guard & portfolio",
+  "version": "6.1.0",
   "websiteUrl": "https://sage-x402-tools.sage-ibis.workers.dev",
   "repository": {
     "url": "https://github.com/mazhic87/sage-x402-mcp-tools",
