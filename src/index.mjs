@@ -44,6 +44,7 @@ import {
   handleAnthropicMessages,
   handleAnthropicCountTokens,
 } from "./account.mjs";
+import { handleAfdianWebhook, handleTopupAfdian } from "./afdian.mjs";
 
 export function getActiveRoutes(env = {}) {
   const frontier = getEnabledFrontierX402Routes(env);
@@ -651,6 +652,14 @@ export default {
 
     if (path === "/v1/keys/topup-solana") {
       return handleTopupSolana({ request, env });
+    }
+
+    if (path === "/v1/webhooks/afdian") {
+      return handleAfdianWebhook({ request, env, ctx });
+    }
+
+    if (path === "/v1/keys/topup-afdian") {
+      return handleTopupAfdian({ request, env, ctx });
     }
 
     if (path === "/v1/keys/redeem") {

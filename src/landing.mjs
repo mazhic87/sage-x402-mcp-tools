@@ -329,8 +329,8 @@ export function renderTopupHtml(origin, env, networks) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Console &amp; USDC Top-Up — Sage AI</title>
-  <meta name="description" content="Generate a prepaid Sage AI API key and fund it via instant 0-gas browser wallet x402 signature or Base/Solana USDC transfer." />
+  <title>Console &amp; Top-Up — Sage AI</title>
+  <meta name="description" content="Generate a prepaid Sage AI API key and fund it via Alipay, WeChat Pay, PayPal, Google Pay, 0-gas browser wallet, or Base/Solana USDC transfer." />
   <link rel="canonical" href="${escHtml(origin)}/topup" />
   ${FAVICON_TAGS}
   <style>${BASE_CSS}</style>
@@ -338,8 +338,8 @@ export function renderTopupHtml(origin, env, networks) {
 <body>
 ${renderHeader("topup")}
 <main class="narrow">
-  <h1>API Key &amp; USDC Top-Up</h1>
-  <p class="lead">Fund a prepaid key for native streaming and zero signature latency. Pay-per-call x402 agents (<a href="https://github.com/mazhic87/x402-llm-proxy"><code>npx x402-llm-proxy</code></a>) do not require pre-funding.</p>
+  <h1>API Key &amp; Instant Top-Up</h1>
+  <p class="lead">Fund a prepaid key with <strong>Alipay, WeChat Pay, PayPal, Google Pay</strong>, or <strong>Base / Solana USDC</strong>. Pay-per-call x402 agents (<a href="https://github.com/mazhic87/x402-llm-proxy"><code>npx x402-llm-proxy</code></a>) do not require pre-funding.</p>
 
   <section class="card">
     <h3>1. API Key</h3>
@@ -359,7 +359,29 @@ ${renderHeader("topup")}
   </section>
 
   <section class="card">
-    <h3>2. Instant Top-Up &mdash; 0-Gas Browser Wallet (Base USDC)</h3>
+    <h3>2. Quick Checkout &mdash; Alipay &middot; WeChat Pay &middot; PayPal &middot; Google Pay</h3>
+    <p class="muted" style="margin:0 0 12px">No crypto wallet required. Choose a credit pack and pay via Alipay, WeChat Pay, PayPal, or Google Pay &mdash; your API key is auto-generated if empty and credited automatically within seconds after payment.</p>
+    <div class="presets">
+      <button type="button" class="sec" data-pack="p1">&yen;8 &rarr; $1.00</button>
+      <button type="button" class="sec sel" data-pack="p5">&yen;36 &rarr; $5.00</button>
+      <button type="button" class="sec" data-pack="p10">&yen;72 &rarr; $10.00</button>
+    </div>
+    <div class="row">
+      <button type="button" id="btnFiatPay">Pay Now (Alipay / WeChat / PayPal)</button>
+      <button type="button" class="sec" id="btnFiatSync">Sync Paid Order</button>
+    </div>
+    <div id="fiatMsg" class="notice"></div>
+    <details style="margin-top:12px">
+      <summary>Already paid on Afdian? Claim by Order Number</summary>
+      <div class="row" style="margin-top:10px">
+        <input id="afdianOrderNo" class="mono" type="text" placeholder="Afdian order number (e.g. 20261129...)" autocomplete="off" spellcheck="false" />
+        <button type="button" class="sec" id="btnFiatClaim">Claim Order</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h3>3. Instant Top-Up &mdash; 0-Gas Browser Wallet (Base USDC)</h3>
     <p class="muted" style="margin:0 0 12px">Sign one gasless EIP-3009 authorization in MetaMask, Coinbase Wallet, Rabby, Phantom, or OKX Wallet. Credits settle automatically in ~2 seconds with 0 ETH gas.</p>
     <div class="presets">
       <button type="button" class="sec" data-amt="1">1 USDC</button>
@@ -375,7 +397,7 @@ ${renderHeader("topup")}
   </section>
 
   <section class="card">
-    <h3>3. Direct Transfer &mdash; Exchange or Solana / Base Wallet (Min. 0.10 USDC)</h3>
+    <h3>4. Direct Transfer &mdash; Exchange or Solana / Base Wallet (Min. 0.10 USDC)</h3>
     <p class="muted" style="margin:0 0 12px">Sending from Coinbase, Binance, OKX, or Phantom Solana? Transfer native USDC to the settlement address below, then submit the transaction hash to credit instantly.</p>
     <table style="margin-bottom:14px">
       <thead><tr><th style="width:28%">Network</th><th>Settlement Address</th><th style="width:80px"></th></tr></thead>
@@ -432,6 +454,15 @@ ${renderHeader("topup")}
   const keyInput = $("apiKey");
   const saved = localStorage.getItem("sage_api_key");
   if (saved) keyInput.value = saved;
+  let currentKeyId = null;
+  let fiatPollTimer = null;
+
+  const AFDIAN_PACKS = {
+    p1: { label: "¥8 ($1.00)", plan: "5dc7ae76ec0811f1a7a552540025c377", sku: "5dcba0f8ec0811f1bb1652540025c377" },
+    p5: { label: "¥36 ($5.00)", plan: "6e835b2aec0811f197b652540025c377", sku: "6e8805e4ec0811f196ed52540025c377" },
+    p10: { label: "¥72 ($10.00)", plan: "7ff63634ec0811f1a60952540025c377", sku: "7ffa3932ec0811f1b3eb52540025c377" }
+  };
+  let selectedPack = "p5";
 
   const discoveredProviders = [];
   window.addEventListener("eip6963:announceProvider", (ev) => {
@@ -483,8 +514,10 @@ ${renderHeader("topup")}
       const r = await fetch("/v1/keys/me", { headers: { Authorization: "Bearer " + k } });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error?.message || d.error || "Key lookup failed");
+      if (d.key?.id) currentKeyId = d.key.id;
       renderStats(d.key);
       if (!silent) showMsg($("keyMsg"), "Key verified. Current balance: " + d.key.balance_usd + " USDC.", "ok");
+      return d.key;
     } catch (e) {
       $("keyStats").style.display = "none";
       showMsg($("keyMsg"), e.message, "err");
@@ -503,10 +536,12 @@ ${renderHeader("topup")}
       });
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error?.message || d.error || "Key creation failed");
+      currentKeyId = d.id || null;
       keyInput.value = d.api_key;
       localStorage.setItem("sage_api_key", d.api_key);
       renderStats(d);
       showMsg($("keyMsg"), "New key generated and saved locally. Store it securely: " + d.api_key, "ok");
+      return d;
     } catch (e) {
       showMsg($("keyMsg"), e.message, "err");
     } finally {
@@ -699,6 +734,153 @@ ${renderHeader("topup")}
       } catch {}
     });
   });
+
+  document.querySelectorAll("[data-pack]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("[data-pack]").forEach((b) => b.classList.remove("sel"));
+      btn.classList.add("sel");
+      selectedPack = btn.getAttribute("data-pack") || "p5";
+    });
+  });
+
+  async function ensureKeyAndId() {
+    let k = keyInput.value.trim();
+    if (!k) {
+      const r = await fetch("/v1/keys/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "Prepaid Key" })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error?.message || d.error || "Key creation failed");
+      k = d.api_key;
+      currentKeyId = d.id;
+      keyInput.value = k;
+      localStorage.setItem("sage_api_key", k);
+      renderStats(d);
+      showMsg($("keyMsg"), "New key generated and saved locally. Store it securely: " + k, "ok");
+      return { apiKey: k, keyId: d.id };
+    }
+    if (!currentKeyId) {
+      const info = await checkBalance(true);
+      if (!info || !info.id) throw new Error("Unable to verify API key. Please check Step 1.");
+      currentKeyId = info.id;
+    }
+    return { apiKey: k, keyId: currentKeyId };
+  }
+
+  async function syncAfdianOrders(silent) {
+    const k = keyInput.value.trim();
+    if (!k) { if (!silent) showMsg($("fiatMsg"), "Generate or enter an API key in Step 1 first.", "err"); return false; }
+    try {
+      const r = await fetch("/v1/keys/topup-afdian", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + k },
+        body: JSON.stringify({})
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) {
+        if (!silent) showMsg($("fiatMsg"), d.error?.message || "Sync failed", "err");
+        return false;
+      }
+      if (Number(d.synced_orders || 0) > 0) {
+        showMsg($("fiatMsg"), "Payment confirmed! Credited " + d.credited_usd + " USDC. New balance: " + d.new_balance_usd + " USDC.", "ok");
+        await checkBalance(true);
+        return true;
+      }
+      if (!silent) showMsg($("fiatMsg"), "No new paid order detected yet. If you just paid, wait 3 seconds and click Sync again.", "");
+      return false;
+    } catch (e) {
+      if (!silent) showMsg($("fiatMsg"), e.message || "Sync error", "err");
+      return false;
+    }
+  }
+
+  $("btnFiatPay").addEventListener("click", async () => {
+    const pack = AFDIAN_PACKS[selectedPack] || AFDIAN_PACKS.p5;
+    $("btnFiatPay").disabled = true;
+    // Open tab synchronously to avoid browser popup blockers
+    const popup = window.open("about:blank", "_blank");
+    showMsg($("fiatMsg"), "Preparing checkout for " + pack.label + "...", "");
+    try {
+      const { keyId } = await ensureKeyAndId();
+      const skuParam = encodeURIComponent(JSON.stringify([{ sku_id: pack.sku, count: 1 }]));
+      const checkoutUrl =
+        "https://ifdian.net/order/create?product_type=1&plan_id=" +
+        encodeURIComponent(pack.plan) +
+        "&sku=" + skuParam +
+        "&custom_order_id=" + encodeURIComponent("sage_" + keyId);
+
+      if (popup) {
+        popup.location.href = checkoutUrl;
+        showMsg($("fiatMsg"), "Checkout opened in a new tab (" + pack.label + "). Scan with Alipay / WeChat Pay / PayPal — balance will auto-credit here within ~5 seconds after payment.", "");
+      } else {
+        const msgEl = $("fiatMsg");
+        msgEl.textContent = "";
+        msgEl.className = "notice show";
+        msgEl.appendChild(document.createTextNode("Checkout ready (" + pack.label + "): "));
+        const a = document.createElement("a");
+        a.href = checkoutUrl;
+        a.target = "_blank";
+        a.rel = "noopener";
+        a.textContent = "Click here to open Alipay / WeChat / PayPal checkout →";
+        msgEl.appendChild(a);
+      }
+
+      if (fiatPollTimer) clearInterval(fiatPollTimer);
+      let tries = 0;
+      fiatPollTimer = setInterval(async () => {
+        tries++;
+        const done = await syncAfdianOrders(true);
+        if (done || tries >= 45) {
+          clearInterval(fiatPollTimer);
+          fiatPollTimer = null;
+        }
+      }, 4000);
+    } catch (e) {
+      if (popup) try { popup.close(); } catch {}
+      showMsg($("fiatMsg"), e.message || "Unable to open checkout", "err");
+    } finally {
+      $("btnFiatPay").disabled = false;
+    }
+  });
+
+  $("btnFiatSync").addEventListener("click", async () => {
+    $("btnFiatSync").disabled = true;
+    showMsg($("fiatMsg"), "Checking Afdian for your paid order...", "");
+    await syncAfdianOrders(false);
+    $("btnFiatSync").disabled = false;
+  });
+
+  $("btnFiatClaim").addEventListener("click", async () => {
+    const orderNo = $("afdianOrderNo").value.trim();
+    if (!orderNo) return showMsg($("fiatMsg"), "Enter your Afdian order number.", "err");
+    $("btnFiatClaim").disabled = true;
+    showMsg($("fiatMsg"), "Verifying Afdian order...", "");
+    try {
+      const { apiKey } = await ensureKeyAndId();
+      const r = await fetch("/v1/keys/topup-afdian", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + apiKey },
+        body: JSON.stringify({ out_trade_no: orderNo })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || !d.ok) throw new Error(d.error?.message || "Order verification failed");
+      $("afdianOrderNo").value = "";
+      if (d.already_credited) {
+        showMsg($("fiatMsg"), "Order already credited. Current balance: " + d.new_balance_usd + " USDC.", "ok");
+      } else {
+        showMsg($("fiatMsg"), "Credited " + d.credited_usd + " USDC. New balance: " + d.new_balance_usd + " USDC.", "ok");
+      }
+      await checkBalance(true);
+    } catch (e) {
+      showMsg($("fiatMsg"), e.message || "Claim failed", "err");
+    } finally {
+      $("btnFiatClaim").disabled = false;
+    }
+  });
+
+  keyInput.addEventListener("input", () => { currentKeyId = null; });
 
   if (saved) checkBalance(true);
 })();
