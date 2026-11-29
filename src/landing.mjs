@@ -99,6 +99,7 @@ export function buildSitemapXml(origin, activeRoutes) {
   const urls = [
     { loc: `${origin}/`, priority: "1.0" },
     { loc: `${origin}/models`, priority: "0.9" },
+    { loc: `${origin}/keys`, priority: "0.9" },
     { loc: `${origin}/topup`, priority: "0.9" },
     { loc: `${origin}/llms.txt`, priority: "0.8" },
     { loc: `${origin}/openapi.json`, priority: "0.8" },
@@ -133,9 +134,9 @@ function renderHeader(active) {
   <a class="brand" href="/"><span class="logo-mark">${LOGO_SVG}</span><span>Sage AI</span></a>
   <div class="links">
     <a href="/models"${active === "models" ? ' class="active"' : ""}>Models &amp; Pricing</a>
-    <a href="/models#quickstart">Agent Setup</a>
+    <a href="/keys"${active === "keys" ? ' class="active"' : ""}>API Keys</a>
     <a href="/openapi.json">Docs</a>
-    <a class="nav-cta" href="/topup">Open Console</a>
+    <a class="nav-cta" href="/topup">Top-Up</a>
   </div>
 </nav></header>`;
 }
@@ -161,7 +162,8 @@ ${renderHeader("home")}
   <h1>One Gateway.<br />Every Frontier Model.</h1>
   <p class="sub">Direct access to full-strength Claude 5.5, GPT-6.2, and Gemini 4 alongside real-time Solana &amp; Polymarket endpoints. Pay per call or pre-fund with USDC &mdash; zero credit card.</p>
   <div class="hero-actions">
-    <a class="btn-pill" href="/topup">Open Console &rarr;</a>
+    <a class="btn-pill" href="/keys">API Keys &rarr;</a>
+    <a class="btn-pill sec" href="/topup">Top-Up</a>
     <a class="btn-pill sec" href="/models">Models &amp; Pricing</a>
   </div>
   <div class="hero-strip">
@@ -314,6 +316,370 @@ ${renderRows(dataRoutes)}
 </html>`;
 }
 
+export function renderKeysHtml(origin, env) {
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>API Keys — Sage AI</title>
+  <meta name="description" content="Create and manage multiple Sage AI API keys, inspect live balances and usage logs, and connect Claude Code, Cursor, Cline, or Remote MCP." />
+  <link rel="canonical" href="${escHtml(origin)}/keys" />
+  ${FAVICON_TAGS}
+  <style>${BASE_CSS}
+  .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:11.5px;font-weight:600}
+  .pill.on{background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0}
+  .pill.off{background:#fef2f2;color:#991b1b;border:1px solid #fecaca}
+  .act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+  .btn-danger{background:#fff;color:#991b1b;border:1px solid #fecaca}
+  .btn-danger:hover{background:#fef2f2}
+  </style>
+</head>
+<body>
+${renderHeader("keys")}
+<main class="narrow">
+  <h1>API Keys</h1>
+  <p class="lead">Create and manage multiple named keys for Claude Code, Cursor, Cline, MCP, or trading bots. Each key tracks its own balance, spend, and request history. Need funds? <a href="/topup">Go to Top-Up &rarr;</a></p>
+
+  <section class="card">
+    <h3>Create New API Key</h3>
+    <label for="newKeyName">Key Label (e.g. Claude Code, Cursor, Trading Bot)</label>
+    <div class="row">
+      <input id="newKeyName" type="text" maxlength="48" placeholder="e.g. Claude Code" autocomplete="off" />
+      <button type="button" id="btnCreateKey">Create Key</button>
+    </div>
+    <div id="createMsg" class="notice"></div>
+    <details style="margin-top:12px">
+      <summary>Import an Existing Key (from another browser or device)</summary>
+      <div class="row" style="margin-top:10px">
+        <input id="importKeyInput" class="mono" type="text" placeholder="sk-sage-..." autocomplete="off" spellcheck="false" />
+        <button type="button" class="sec" id="btnImportKey">Add to List</button>
+      </div>
+    </details>
+  </section>
+
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+      <h3 style="margin:0">Your API Keys (<span id="keyCount">0</span>)</h3>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="muted" id="totalBalLabel" style="font-size:13px"></span>
+        <button type="button" class="sec sm" id="btnRefreshAll">Refresh Balances</button>
+      </div>
+    </div>
+    <div id="keysEmpty" class="muted" style="padding:14px 0">No keys saved in this browser yet. Create your first key above.</div>
+    <div id="keysTableWrap" style="display:none;overflow-x:auto">
+      <table>
+        <thead>
+          <tr>
+            <th>Name &amp; Key</th>
+            <th class="num">Balance</th>
+            <th class="num">Spent / Calls</th>
+            <th class="num">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="keysTbody"></tbody>
+      </table>
+    </div>
+    <div id="listMsg" class="notice"></div>
+  </section>
+
+  <section class="card" id="detailCard" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <h3 style="margin:0">Quick Connect &amp; Activity &mdash; <span id="selName">-</span></h3>
+      <a class="btn-pill" id="selTopupLink" href="/topup" style="padding:6px 14px;font-size:12.5px">Top Up This Key &rarr;</a>
+    </div>
+    <div class="kv" style="margin-bottom:14px">
+      <div><span>Balance</span><strong id="detBal">-</strong></div>
+      <div><span>Spent</span><strong id="detUsed">-</strong></div>
+      <div><span>Requests</span><strong id="detReqs">-</strong></div>
+      <div><span>Status</span><strong id="detStatus">-</strong></div>
+    </div>
+    <label>Remote MCP URL (Cline / Cursor / Claude Desktop / Cherry Studio)</label>
+    <div class="row" style="margin-bottom:12px">
+      <input id="mcpUrlBox" class="mono" type="text" readonly />
+      <button type="button" class="sec sm" id="btnCopyMcp">Copy</button>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin-bottom:12px">
+      OpenAI Base URL: <code>${escHtml(origin)}/v1</code> &middot; Anthropic Base URL: <code>${escHtml(origin)}</code>
+    </div>
+    <details>
+      <summary>Recent Usage &amp; Top-Up History</summary>
+      <div id="historyBox" style="margin-top:10px;font-size:12.5px" class="muted">Loading...</div>
+    </details>
+  </section>
+
+  <footer>
+    <div>Keys are stored locally in your browser. Save full <code>sk-sage-...</code> strings safely.</div>
+    <div><a href="/">&larr; Home</a> &middot; <a href="/models">Models &amp; Pricing</a> &middot; <a href="/topup">Top-Up &rarr;</a></div>
+  </footer>
+</main>
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const ORIGIN = ${JSON.stringify(origin)};
+  let selectedKey = null;
+
+  function loadRing() {
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem("sage_api_keys") || "[]"); } catch {}
+    if (!Array.isArray(arr)) arr = [];
+    const legacy = (localStorage.getItem("sage_api_key") || "").trim();
+    if (legacy && legacy.startsWith("sk-sage-") && !arr.some((x) => x.key === legacy)) {
+      arr.unshift({ key: legacy, name: "Prepaid Key", prefix: legacy.slice(0, 12) + "****" + legacy.slice(-4) });
+    }
+    return arr.filter((x) => x && typeof x.key === "string" && x.key.startsWith("sk-sage-"));
+  }
+
+  function saveRing(arr) {
+    localStorage.setItem("sage_api_keys", JSON.stringify(arr));
+    if (arr.length > 0 && !arr.some((x) => x.key === localStorage.getItem("sage_api_key"))) {
+      localStorage.setItem("sage_api_key", arr[0].key);
+    } else if (arr.length === 0) {
+      localStorage.removeItem("sage_api_key");
+    }
+  }
+
+  function showMsg(el, text, kind) {
+    el.textContent = text;
+    el.className = "notice show" + (kind ? " " + kind : "");
+  }
+
+  function esc(s) {
+    return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  async function fetchKeyInfo(rawKey) {
+    // Also auto-sync any pending Afdian order silently when checking
+    try {
+      await fetch("/v1/keys/topup-afdian", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + rawKey },
+        body: "{}"
+      });
+    } catch {}
+    const r = await fetch("/v1/keys/me", { headers: { Authorization: "Bearer " + rawKey } });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.ok) return { ok: false, status: r.status, error: d.error?.message || "Invalid key" };
+    return d;
+  }
+
+  const liveCache = new Map();
+
+  function renderDetail(rawKey) {
+    const info = liveCache.get(rawKey);
+    if (!info || !info.ok) {
+      $("detailCard").style.display = "none";
+      return;
+    }
+    selectedKey = rawKey;
+    localStorage.setItem("sage_api_key", rawKey);
+    const k = info.key;
+    $("selName").textContent = k.name || "API Key";
+    $("detBal").textContent = (k.balance_usd || "0.000000") + " USDC";
+    $("detUsed").textContent = (k.used_usd || "0.000000") + " USDC";
+    $("detReqs").textContent = String(k.request_count ?? 0);
+    $("detStatus").textContent = k.enabled ? "Active" : "Disabled";
+    $("mcpUrlBox").value = ORIGIN + "/mcp?api_key=" + rawKey;
+    $("selTopupLink").href = "/topup";
+    const logs = (info.usage_logs || []).slice(0, 10);
+    const tops = (info.topups || []).slice(0, 10);
+    let html = "";
+    if (tops.length) {
+      html += "<strong>Top-Ups</strong><ul>" + tops.map((t) => "<li>+" + esc(t.amount_usd) + " USDC (" + esc(t.method) + ") &middot; " + esc(String(t.created_at || "").slice(0, 19).replace("T", " ")) + "</li>").join("") + "</ul>";
+    }
+    if (logs.length) {
+      html += "<strong>Recent Calls</strong><ul>" + logs.map((l) => "<li><code>" + esc(l.endpoint) + "</code> &middot; -" + esc(l.cost_usd) + " USDC &middot; HTTP " + esc(l.status) + " &middot; " + esc(String(l.created_at || "").slice(0, 19).replace("T", " ")) + "</li>").join("") + "</ul>";
+    }
+    $("historyBox").innerHTML = html || "No top-ups or API calls recorded for this key yet.";
+    $("detailCard").style.display = "block";
+  }
+
+  function renderTable() {
+    const ring = loadRing();
+    $("keyCount").textContent = String(ring.length);
+    if (!ring.length) {
+      $("keysEmpty").style.display = "block";
+      $("keysTableWrap").style.display = "none";
+      $("detailCard").style.display = "none";
+      $("totalBalLabel").textContent = "";
+      return;
+    }
+    $("keysEmpty").style.display = "none";
+    $("keysTableWrap").style.display = "block";
+
+    let totalMicros = 0;
+    const tbody = $("keysTbody");
+    tbody.innerHTML = "";
+    ring.forEach((item) => {
+      const info = liveCache.get(item.key);
+      const k = info?.ok ? info.key : null;
+      if (k) totalMicros += Number(k.balance_micros || 0);
+      const tr = document.createElement("tr");
+      const name = k?.name || item.name || "API Key";
+      const prefix = k?.key_prefix || item.prefix || (item.key.slice(0, 12) + "****" + item.key.slice(-4));
+      const statusBadge = k ? (k.enabled ? '<span class="pill on">Active</span>' : '<span class="pill off">Disabled</span>') : (info && !info.ok ? '<span class="pill off">Invalid</span>' : '<span class="muted">Checking...</span>');
+      const balTxt = k ? (Number(k.balance_usd).toFixed(4) + " USDC") : "-";
+      const spentTxt = k ? (Number(k.used_usd).toFixed(4) + " / " + (k.request_count ?? 0)) : "-";
+      tr.innerHTML =
+        '<td><div><strong>' + esc(name) + '</strong> ' + statusBadge + '</div><div class="muted" style="font-size:12px"><code>' + esc(prefix) + '</code></div></td>' +
+        '<td class="num"><strong>' + esc(balTxt) + '</strong></td>' +
+        '<td class="num muted">' + esc(spentTxt) + '</td>' +
+        '<td class="num"><div class="act">' +
+          '<button type="button" class="sec sm" data-act="select">Inspect</button>' +
+          '<button type="button" class="sec sm" data-act="copy">Copy</button>' +
+          '<button type="button" class="sm" data-act="topup">Top Up</button>' +
+          (k ? '<button type="button" class="sec sm" data-act="toggle">' + (k.enabled ? 'Disable' : 'Enable') + '</button>' : '') +
+          '<button type="button" class="sm btn-danger" data-act="delete">Delete</button>' +
+        '</div></td>';
+
+      tr.querySelector('[data-act="select"]').addEventListener("click", () => renderDetail(item.key));
+      tr.querySelector('[data-act="copy"]').addEventListener("click", async (ev) => {
+        try {
+          await navigator.clipboard.writeText(item.key);
+          ev.target.textContent = "Copied";
+          setTimeout(() => { ev.target.textContent = "Copy"; }, 1200);
+        } catch {}
+      });
+      tr.querySelector('[data-act="topup"]').addEventListener("click", () => {
+        localStorage.setItem("sage_api_key", item.key);
+        window.location.href = "/topup";
+      });
+      const toggleBtn = tr.querySelector('[data-act="toggle"]');
+      if (toggleBtn && k) {
+        toggleBtn.addEventListener("click", async () => {
+          toggleBtn.disabled = true;
+          try {
+            const r = await fetch("/v1/keys/update", {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + item.key },
+              body: JSON.stringify({ enabled: !k.enabled })
+            });
+            const d = await r.json();
+            if (!r.ok || !d.ok) throw new Error(d.error?.message || "Update failed");
+            liveCache.set(item.key, await fetchKeyInfo(item.key));
+            renderTable();
+            if (selectedKey === item.key) renderDetail(item.key);
+          } catch (e) {
+            showMsg($("listMsg"), e.message, "err");
+          }
+        });
+      }
+      tr.querySelector('[data-act="delete"]').addEventListener("click", async () => {
+        const hasBal = k && Number(k.balance_micros || 0) > 0;
+        const msg = hasBal
+          ? "This key still has " + k.balance_usd + " USDC! Delete permanently from server and browser?"
+          : "Delete key '" + name + "' permanently?";
+        if (!window.confirm(msg)) return;
+        try {
+          if (k) {
+            await fetch("/v1/keys/delete", { method: "POST", headers: { Authorization: "Bearer " + item.key } });
+          }
+          const next = loadRing().filter((x) => x.key !== item.key);
+          saveRing(next);
+          liveCache.delete(item.key);
+          if (selectedKey === item.key) selectedKey = next[0]?.key || null;
+          renderTable();
+          if (selectedKey) renderDetail(selectedKey);
+          showMsg($("listMsg"), "Key deleted.", "ok");
+        } catch (e) {
+          showMsg($("listMsg"), e.message || "Delete failed", "err");
+        }
+      });
+      tbody.appendChild(tr);
+    });
+    $("totalBalLabel").textContent = "Total: " + (totalMicros / 1_000_000).toFixed(4) + " USDC";
+  }
+
+  async function refreshAll() {
+    const ring = loadRing();
+    renderTable();
+    if (!ring.length) return;
+    $("btnRefreshAll").disabled = true;
+    await Promise.all(ring.map(async (item) => {
+      const info = await fetchKeyInfo(item.key);
+      liveCache.set(item.key, info);
+      if (info?.ok && info.key) {
+        item.name = info.key.name;
+        item.id = info.key.id;
+        item.prefix = info.key.key_prefix;
+      }
+    }));
+    saveRing(ring);
+    renderTable();
+    const active = localStorage.getItem("sage_api_key");
+    const toShow = (active && liveCache.get(active)?.ok) ? active : ring[0]?.key;
+    if (toShow) renderDetail(toShow);
+    $("btnRefreshAll").disabled = false;
+  }
+
+  $("btnCreateKey").addEventListener("click", async () => {
+    const label = $("newKeyName").value.trim() || ("Key #" + (loadRing().length + 1));
+    $("btnCreateKey").disabled = true;
+    try {
+      const r = await fetch("/v1/keys/create", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: label })
+      });
+      const d = await r.json();
+      if (!r.ok || !d.ok) throw new Error(d.error?.message || d.error || "Creation failed");
+      const ring = loadRing();
+      ring.unshift({ key: d.api_key, name: d.name, id: d.id, prefix: d.key_prefix });
+      saveRing(ring);
+      localStorage.setItem("sage_api_key", d.api_key);
+      $("newKeyName").value = "";
+      liveCache.set(d.api_key, { ok: true, key: { id: d.id, name: d.name, key_prefix: d.key_prefix, enabled: true, balance_micros: 0, balance_usd: "0.000000", used_usd: "0.000000", request_count: 0 }, usage_logs: [], topups: [] });
+      renderTable();
+      renderDetail(d.api_key);
+      showMsg($("createMsg"), "Created key '" + d.name + "': " + d.api_key + " (saved locally — copy and store it safely).", "ok");
+    } catch (e) {
+      showMsg($("createMsg"), e.message, "err");
+    } finally {
+      $("btnCreateKey").disabled = false;
+    }
+  });
+
+  $("btnImportKey").addEventListener("click", async () => {
+    const raw = $("importKeyInput").value.trim();
+    if (!raw.startsWith("sk-sage-")) return showMsg($("createMsg"), "Enter a valid sk-sage-... key.", "err");
+    $("btnImportKey").disabled = true;
+    try {
+      const info = await fetchKeyInfo(raw);
+      if (!info.ok) throw new Error(info.error || "Key not found");
+      const ring = loadRing();
+      if (!ring.some((x) => x.key === raw)) {
+        ring.unshift({ key: raw, name: info.key.name, id: info.key.id, prefix: info.key.key_prefix });
+        saveRing(ring);
+      }
+      localStorage.setItem("sage_api_key", raw);
+      liveCache.set(raw, info);
+      $("importKeyInput").value = "";
+      renderTable();
+      renderDetail(raw);
+      showMsg($("createMsg"), "Imported key '" + info.key.name + "' (balance: " + info.key.balance_usd + " USDC).", "ok");
+    } catch (e) {
+      showMsg($("createMsg"), e.message, "err");
+    } finally {
+      $("btnImportKey").disabled = false;
+    }
+  });
+
+  $("btnCopyMcp").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("mcpUrlBox").value);
+      $("btnCopyMcp").textContent = "Copied";
+      setTimeout(() => { $("btnCopyMcp").textContent = "Copy"; }, 1200);
+    } catch {}
+  });
+
+  $("btnRefreshAll").addEventListener("click", refreshAll);
+  refreshAll();
+})();
+</script>
+</body>
+</html>`;
+}
+
 export function renderTopupHtml(origin, env, networks) {
   const baseAddr =
     networks?.find((n) => n.network === "eip155:8453")?.payTo ||
@@ -342,12 +708,18 @@ ${renderHeader("topup")}
   <p class="lead">Fund a prepaid key with <strong>Alipay, WeChat Pay, PayPal, Google Pay</strong>, or <strong>Base / Solana USDC</strong>. Pay-per-call x402 agents (<a href="https://github.com/mazhic87/x402-llm-proxy"><code>npx x402-llm-proxy</code></a>) do not require pre-funding.</p>
 
   <section class="card">
-    <h3>1. API Key</h3>
-    <label for="apiKey">Prepaid Key (<code>sk-sage-...</code>)</label>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+      <h3 style="margin:0">1. Target API Key</h3>
+      <a href="/keys" style="font-size:13px">Create or Manage Multiple Keys &rarr;</a>
+    </div>
+    <div id="pickerWrap" style="display:none;margin-bottom:10px">
+      <label for="keyPicker">Choose Saved Key</label>
+      <select id="keyPicker"></select>
+    </div>
+    <label for="apiKey">API Key (<code>sk-sage-...</code> &mdash; or leave blank to auto-create on checkout)</label>
     <div class="row">
       <input id="apiKey" class="mono" type="text" placeholder="sk-sage-..." autocomplete="off" spellcheck="false" />
       <button type="button" class="sec" id="btnCheck">Check Balance</button>
-      <button type="button" id="btnCreate">Generate New Key</button>
     </div>
     <div id="keyMsg" class="notice"></div>
     <div id="keyStats" class="kv" style="display:none">
@@ -449,17 +821,62 @@ ${renderHeader("topup")}
 
   <footer>
     <div>OpenAI Base URL: <code>${escHtml(origin)}/v1</code> &middot; Anthropic Base URL: <code>${escHtml(origin)}</code></div>
-    <div><a href="/">&larr; Home</a> &middot; <a href="/models">Models &amp; Pricing</a></div>
+    <div><a href="/">&larr; Home</a> &middot; <a href="/keys">API Keys</a> &middot; <a href="/models">Models &amp; Pricing</a></div>
   </footer>
 </main>
 <script>
 (function () {
   const $ = (id) => document.getElementById(id);
   const keyInput = $("apiKey");
-  const saved = localStorage.getItem("sage_api_key");
-  if (saved) keyInput.value = saved;
   let currentKeyId = null;
   let fiatPollTimer = null;
+
+  function loadKeyRing() {
+    let arr = [];
+    try { arr = JSON.parse(localStorage.getItem("sage_api_keys") || "[]"); } catch {}
+    if (!Array.isArray(arr)) arr = [];
+    const legacy = (localStorage.getItem("sage_api_key") || "").trim();
+    if (legacy && legacy.startsWith("sk-sage-") && !arr.some((x) => x.key === legacy)) {
+      arr.unshift({ key: legacy, name: "Prepaid Key", prefix: legacy.slice(0, 12) + "****" + legacy.slice(-4) });
+    }
+    return arr.filter((x) => x && typeof x.key === "string" && x.key.startsWith("sk-sage-"));
+  }
+  function saveKeyToRing(rawKey, name, id, prefix) {
+    const arr = loadKeyRing();
+    const idx = arr.findIndex((x) => x.key === rawKey);
+    const entry = { key: rawKey, name: name || "Prepaid Key", id: id || null, prefix: prefix || (rawKey.slice(0, 12) + "****" + rawKey.slice(-4)) };
+    if (idx >= 0) arr[idx] = { ...arr[idx], ...entry };
+    else arr.unshift(entry);
+    localStorage.setItem("sage_api_keys", JSON.stringify(arr));
+    localStorage.setItem("sage_api_key", rawKey);
+    renderKeyPicker();
+  }
+  function renderKeyPicker() {
+    const arr = loadKeyRing();
+    const wrap = $("pickerWrap");
+    const sel = $("keyPicker");
+    if (!arr.length) { wrap.style.display = "none"; return; }
+    wrap.style.display = "block";
+    sel.innerHTML = "";
+    arr.forEach((item) => {
+      const opt = document.createElement("option");
+      opt.value = item.key;
+      opt.textContent = (item.name || "API Key") + " (" + (item.prefix || item.key.slice(0, 12) + "...") + ")";
+      sel.appendChild(opt);
+    });
+    const cur = keyInput.value.trim();
+    if (arr.some((x) => x.key === cur)) sel.value = cur;
+  }
+  $("keyPicker").addEventListener("change", () => {
+    keyInput.value = $("keyPicker").value;
+    currentKeyId = null;
+    localStorage.setItem("sage_api_key", keyInput.value);
+    checkBalance(true).then(() => syncAfdianOrders(true));
+  });
+
+  const saved = localStorage.getItem("sage_api_key") || (loadKeyRing()[0]?.key || "");
+  if (saved) keyInput.value = saved;
+  renderKeyPicker();
 
   const AFDIAN_UNIT_PLAN = "7782b2eeec0c11f1bdf052540025c377";
   const AFDIAN_UNIT_SKU = "77866fd8ec0c11f1aa9552540025c377";
@@ -533,6 +950,7 @@ ${renderHeader("topup")}
       const d = await r.json();
       if (!r.ok || !d.ok) throw new Error(d.error?.message || d.error || "Key lookup failed");
       if (d.key?.id) currentKeyId = d.key.id;
+      saveKeyToRing(k, d.key?.name, d.key?.id, d.key?.key_prefix);
       renderStats(d.key);
       if (!silent) showMsg($("keyMsg"), "Key verified. Current balance: " + d.key.balance_usd + " USDC.", "ok");
       return d.key;
@@ -543,29 +961,6 @@ ${renderHeader("topup")}
       $("btnCheck").disabled = false;
     }
   }
-
-  $("btnCreate").addEventListener("click", async () => {
-    $("btnCreate").disabled = true;
-    try {
-      const r = await fetch("/v1/keys/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Prepaid Key" })
-      });
-      const d = await r.json();
-      if (!r.ok || !d.ok) throw new Error(d.error?.message || d.error || "Key creation failed");
-      currentKeyId = d.id || null;
-      keyInput.value = d.api_key;
-      localStorage.setItem("sage_api_key", d.api_key);
-      renderStats(d);
-      showMsg($("keyMsg"), "New key generated and saved locally. Store it securely: " + d.api_key, "ok");
-      return d;
-    } catch (e) {
-      showMsg($("keyMsg"), e.message, "err");
-    } finally {
-      $("btnCreate").disabled = false;
-    }
-  });
 
   $("btnCheck").addEventListener("click", async () => {
     await syncAfdianOrders(true);
@@ -784,7 +1179,7 @@ ${renderHeader("topup")}
       k = d.api_key;
       currentKeyId = d.id;
       keyInput.value = k;
-      localStorage.setItem("sage_api_key", k);
+      saveKeyToRing(k, d.name, d.id, d.key_prefix);
       renderStats(d);
       showMsg($("keyMsg"), "New key generated and saved locally. Store it securely: " + k, "ok");
       return { apiKey: k, keyId: d.id };

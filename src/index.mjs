@@ -28,7 +28,7 @@ import { SOLANA_ALPHA_ROUTES } from "./solana_alpha.mjs";
 import { getEnabledFrontierX402Routes } from "./frontier_x402.mjs";
 import { handleX402TelemetryReport, logX402Event } from "./telemetry.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
-import { renderLandingHtml, renderModelsHtml, renderTopupHtml, buildRobotsTxt, buildSitemapXml, FAVICON_SVG } from "./landing.mjs";
+import { renderLandingHtml, renderModelsHtml, renderKeysHtml, renderTopupHtml, buildRobotsTxt, buildSitemapXml, FAVICON_SVG } from "./landing.mjs";
 import {
   handleListModels,
   handleKeyRoutes,
@@ -500,7 +500,18 @@ export default {
       });
     }
 
-    if ((path === "/topup" || path === "/billing" || path === "/console") && request.method === "GET") {
+    if ((path === "/keys" || path === "/console") && request.method === "GET") {
+      const html = renderKeysHtml(origin, env);
+      return new Response(html, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=300",
+        },
+      });
+    }
+
+    if ((path === "/topup" || path === "/billing") && request.method === "GET") {
       const networks = getEnabledNetworks(env);
       const html = renderTopupHtml(origin, env, networks);
       return new Response(html, {
