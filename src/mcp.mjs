@@ -2,7 +2,8 @@
 // Lets Claude Desktop, Cursor, OpenClaw, ElizaOS, LangChain & AgentKit connect directly to POST /mcp
 // and passes automated x402 MCP probers and TDQS tool-definition quality audits.
 
-import { verifyAndSettleX402, BASE_CAIP2, BASE_USDC_ASSET, SOLANA_CAIP2, SOLANA_USDC_ASSET, DEFAULT_PAYAI_SOLANA_FEE_PAYER, logX402Event } from "./x402.mjs";
+import { verifyAndSettleX402, BASE_CAIP2, BASE_USDC_ASSET, SOLANA_CAIP2, SOLANA_USDC_ASSET, DEFAULT_PAYAI_SOLANA_FEE_PAYER } from "./x402.mjs";
+import { logX402Event } from "./telemetry.mjs";
 import { extractBearerKey, executePaidRouteWithApiKey } from "./keys.mjs";
 
 const MCP_PROTOCOL_VERSION = "2025-03-26";
