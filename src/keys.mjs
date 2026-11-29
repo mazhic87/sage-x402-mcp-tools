@@ -1384,7 +1384,7 @@ async function callGeminiNativeV1Beta(baseV1Url, upstreamKey, modelCfg, messages
   return { text, reasoningContent, toolCalls: null, finishReason: "stop", promptTokens: pt, completionTokens: ct };
 }
 
-async function runTokenModelInference(modelCfg, messages, opts, env) {
+export async function runTokenModelInference(modelCfg, messages, opts, env) {
   const maxTokens = Math.min(Math.max(Math.round(Number(opts.max_tokens) || 1024), 16), 8192);
   const hasExplicitTemp = opts.temperature !== undefined && opts.temperature !== null && Number.isFinite(Number(opts.temperature));
   const temperature = hasExplicitTemp ? Math.min(Math.max(Number(opts.temperature), 0), 1.5) : 0.6;

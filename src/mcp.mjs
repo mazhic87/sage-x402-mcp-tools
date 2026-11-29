@@ -783,6 +783,13 @@ function buildMcpX402Challenge(origin, env, route) {
 export async function handleMcpRequest({ request, origin, env, activeRoutes }) {
   // Ordered cleanly by domain for coherent discovery: v6 loops -> solana -> security -> defi -> crypto -> search -> web -> ai -> gpu -> dev
   const orderedPaths = [
+    "/v1/llm/claude-haiku",
+    "/v1/llm/claude-sonnet",
+    "/v1/llm/claude-opus",
+    "/v1/llm/gpt-fast",
+    "/v1/llm/gpt-flagship",
+    "/v1/llm/gemini-flash",
+    "/v1/llm/gemini-pro",
     "/v1/chat/completions",
     "/v1/crypto/fast-price",
     "/v1/weather/polymarket-consensus",

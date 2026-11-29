@@ -25,6 +25,7 @@ import { getEnabledPremiumRoutes } from "./premium.mjs";
 import { ALPHA_ROUTES } from "./alpha.mjs";
 import { V6_LOOP_ROUTES } from "./v6_loop.mjs";
 import { SOLANA_ALPHA_ROUTES } from "./solana_alpha.mjs";
+import { getEnabledFrontierX402Routes } from "./frontier_x402.mjs";
 import { handleX402TelemetryReport, logX402Event } from "./telemetry.mjs";
 import { handleMcpRequest } from "./mcp.mjs";
 import { renderLandingHtml, buildRobotsTxt, buildSitemapXml } from "./landing.mjs";
@@ -45,7 +46,14 @@ import {
 } from "./account.mjs";
 
 export function getActiveRoutes(env = {}) {
-  return { ...V6_LOOP_ROUTES, ...SOLANA_ALPHA_ROUTES, ...ROUTES, ...ALPHA_ROUTES, ...getEnabledPremiumRoutes(env) };
+  return {
+    ...V6_LOOP_ROUTES,
+    ...getEnabledFrontierX402Routes(env),
+    ...SOLANA_ALPHA_ROUTES,
+    ...ROUTES,
+    ...ALPHA_ROUTES,
+    ...getEnabledPremiumRoutes(env),
+  };
 }
 
 export const ROUTES = {
