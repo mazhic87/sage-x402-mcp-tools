@@ -32,7 +32,7 @@ async function fetchJsonSafe(url, opts = {}, timeoutMs = 7000) {
     const r = await fetch(url, {
       ...opts,
       headers: {
-        "User-Agent": "SageX402-v6/6.0 (+https://sage-x402-tools.sage-ibis.workers.dev)",
+        "User-Agent": "SageX402-v6/6.0 (+https://sagex402.xyz)",
         Accept: "application/json",
         ...(opts.headers || {}),
       },

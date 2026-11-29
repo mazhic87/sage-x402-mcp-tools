@@ -1518,7 +1518,7 @@ export async function runTokenModelInference(modelCfg, messages, opts, env) {
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${orKey}`,
-      "HTTP-Referer": "https://sage-x402-tools.sage-ibis.workers.dev",
+      "HTTP-Referer": "https://sagex402.xyz",
       "X-Title": "Sage AI Per-Token Gateway",
     },
     body: JSON.stringify({

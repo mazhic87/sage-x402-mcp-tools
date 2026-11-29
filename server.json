@@ -4,7 +4,7 @@
   "title": "Sage Agent x402 Tools",
   "description": "39 Base+Solana x402 tools: $0.002-$0.030 Claude/GPT/Gemini, Jupiter, Solana guard & weather.",
   "version": "6.2.0",
-  "websiteUrl": "https://sage-x402-tools.sage-ibis.workers.dev",
+  "websiteUrl": "https://sagex402.xyz",
   "repository": {
     "url": "https://github.com/mazhic87/sage-x402-mcp-tools",
     "source": "github"
@@ -12,7 +12,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://sage-x402-tools.sage-ibis.workers.dev/mcp"
+      "url": "https://sagex402.xyz/mcp"
     }
   ]
 }

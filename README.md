@@ -1,18 +1,18 @@
 # Sage Frontier AI & x402 API Gateway (`v6.2.2`)
 
 [![Glama MCP Verified](https://glama.ai/mcp/connectors/dev.workers.sage-ibis.sage-x402-tools/sage-x402-tools/badge.svg)](https://glama.ai/mcp/connectors/dev.workers.sage-ibis.sage-x402-tools/sage-x402-tools)
-[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Edge_Live-F38020?logo=cloudflareworkers&logoColor=white)](https://sage-x402-tools.sage-ibis.workers.dev/health)
-[![x402 Dual-Chain](https://img.shields.io/badge/x402-Base_%2B_Solana_USDC-0052FF)](https://sage-x402-tools.sage-ibis.workers.dev/.well-known/x402)
-[![MCP Streamable HTTP](https://img.shields.io/badge/MCP-Streamable_HTTP-10B981)](https://sage-x402-tools.sage-ibis.workers.dev/mcp)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Edge_Live-F38020?logo=cloudflareworkers&logoColor=white)](https://sagex402.xyz/health)
+[![x402 Dual-Chain](https://img.shields.io/badge/x402-Base_%2B_Solana_USDC-0052FF)](https://sagex402.xyz/.well-known/x402)
+[![MCP Streamable HTTP](https://img.shields.io/badge/MCP-Streamable_HTTP-10B981)](https://sagex402.xyz/mcp)
 
 **38 pay-per-call x402 APIs + Native Streamable-HTTP Remote MCP Server** on Cloudflare Edge — direct access to full-strength **Anthropic Claude 5.5 (Sonnet / Opus / Haiku)**, **OpenAI GPT-6.2 (Astra / Sol)**, and **Google Gemini 4 Argon / 3.8 Flash**, plus real-time **Solana** and **Polymarket** trading oracles.
 
-Settle per request in **Base USDC** (`eip155:8453`) or **Solana USDC** (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) with zero credit card, or generate a prepaid API key at [`/topup`](https://sage-x402-tools.sage-ibis.workers.dev/topup).
+Settle per request in **Base USDC** (`eip155:8453`) or **Solana USDC** (`solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`) with zero credit card, or generate a prepaid API key at [`/topup`](https://sagex402.xyz/topup).
 
-- **API Reference & Pricing**: `https://sage-x402-tools.sage-ibis.workers.dev`
-- **Prepaid API Key & USDC Top-Up**: `https://sage-x402-tools.sage-ibis.workers.dev/topup`
-- **Remote MCP Endpoint**: `https://sage-x402-tools.sage-ibis.workers.dev/mcp`
-- **Machine Discovery**: [`/.well-known/x402`](https://sage-x402-tools.sage-ibis.workers.dev/.well-known/x402) · [`/.well-known/mcp.json`](https://sage-x402-tools.sage-ibis.workers.dev/.well-known/mcp.json) · [`/openapi.json`](https://sage-x402-tools.sage-ibis.workers.dev/openapi.json) · [`/llms.txt`](https://sage-x402-tools.sage-ibis.workers.dev/llms.txt) · [`/health`](https://sage-x402-tools.sage-ibis.workers.dev/health)
+- **API Reference & Pricing**: `https://sagex402.xyz`
+- **Prepaid API Key & USDC Top-Up**: `https://sagex402.xyz/topup`
+- **Remote MCP Endpoint**: `https://sagex402.xyz/mcp`
+- **Machine Discovery**: [`/.well-known/x402`](https://sagex402.xyz/.well-known/x402) · [`/.well-known/mcp.json`](https://sagex402.xyz/.well-known/mcp.json) · [`/openapi.json`](https://sagex402.xyz/openapi.json) · [`/llms.txt`](https://sagex402.xyz/llms.txt) · [`/health`](https://sagex402.xyz/health)
 
 ---
 
@@ -44,7 +44,7 @@ Settle per request in **Base USDC** (`eip155:8453`) or **Solana USDC** (`solana:
 | `POST /v1/crypto/funding-arb` | `0.005` | Live | Cross-exchange perpetual funding rate arbitrage scanner |
 | `POST /v1/search/web-live` | `0.010` | Live | Live web search & structured citation extraction |
 
-All 38 endpoints are listed in [`/openapi.json`](https://sage-x402-tools.sage-ibis.workers.dev/openapi.json) and [`/llms.txt`](https://sage-x402-tools.sage-ibis.workers.dev/llms.txt).
+All 38 endpoints are listed in [`/openapi.json`](https://sagex402.xyz/openapi.json) and [`/llms.txt`](https://sagex402.xyz/llms.txt).
 
 ---
 
@@ -71,7 +71,7 @@ SAGE_API_KEY=sk-sage-... npx x402-llm-proxy
 {
   "mcpServers": {
     "sage-x402-tools": {
-      "url": "https://sage-x402-tools.sage-ibis.workers.dev/mcp"
+      "url": "https://sagex402.xyz/mcp"
     }
   }
 }

@@ -216,7 +216,7 @@ async function callOpenRouter(env, { model, models, maxInputChars, maxOutputToke
     headers: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${key}`,
-      "HTTP-Referer": "https://sage-x402-tools.sage-ibis.workers.dev",
+      "HTTP-Referer": "https://sagex402.xyz",
       "X-Title": "Sage Agent Heavy-Compute x402 Gateway",
     },
     body: JSON.stringify(payload),
