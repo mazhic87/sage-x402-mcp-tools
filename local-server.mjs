@@ -7,8 +7,8 @@ const env = {
   PAY_TO_SOLANA: process.env.PAY_TO_SOLANA || "GswD6zmVCTcjLVkgCzCTP9JgehARqhBfMQbTcdzLShet",
   PAY_TO_EVM: process.env.PAY_TO_EVM || "0x9552e7d327499a5cfcf3b250bab908da447a2666",
   AGENTICTRADE_PROVIDER_SECRET: process.env.AGENTICTRADE_PROVIDER_SECRET || "",
-  SERVICE_NAME: "Sage Agent Utility Suite",
-  SERVICE_VERSION: "2.0.0",
+  SERVICE_NAME: "Sage Frontier AI & x402 API Gateway",
+  SERVICE_VERSION: "6.2.3",
 };
 
 const server = http.createServer(async (req, res) => {

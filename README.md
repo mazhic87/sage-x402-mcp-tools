@@ -1,4 +1,6 @@
-# Sage Frontier AI & x402 API Gateway (`v6.2.2`)
+# Sage Frontier AI & x402 API Gateway (`v6.2.3`)
+
+<img src="./logo-400.png" alt="Sage Frontier AI & x402 API Gateway" width="64" height="64" align="right" />
 
 [![Glama MCP Verified](https://glama.ai/mcp/connectors/dev.workers.sage-ibis.sage-x402-tools/sage-x402-tools/badge.svg)](https://glama.ai/mcp/connectors/dev.workers.sage-ibis.sage-x402-tools/sage-x402-tools)
 [![Cloudflare Workers](https://img.shields.io/badge/Cloudflare_Workers-Edge_Live-F38020?logo=cloudflareworkers&logoColor=white)](https://sagex402.xyz/health)
@@ -65,19 +67,31 @@ BASE_PRIVATE_KEY=0x... npx x402-llm-proxy
 SAGE_API_KEY=sk-sage-... npx x402-llm-proxy
 ```
 
-### 2. Claude Desktop / Cursor / Windsurf / OpenClaw (Remote MCP)
+### 2. Claude Desktop / Cursor / Cline / Windsurf / OpenClaw (Remote MCP)
+
+Connect directly to the live Streamable HTTP MCP server (39 tools, zero local setup — see [`llms-install.md`](./llms-install.md) for Cline one-click install):
 
 ```json
 {
   "mcpServers": {
     "sage-x402-tools": {
+      "type": "http",
       "url": "https://sagex402.xyz/mcp"
     }
   }
 }
 ```
 
-### 3. Companion Open-Source Tools
+### 3. Self-Host Locally (Node.js >= 20 or Cloudflare Workers)
+
+```bash
+git clone https://github.com/mazhic87/sage-x402-mcp-tools.git
+cd sage-x402-mcp-tools
+npm run start:local
+# Runs locally at http://127.0.0.1:8787 (MCP at http://127.0.0.1:8787/mcp)
+```
+
+### 4. Companion Open-Source Tools
 
 - **Local OpenAI/Anthropic x402 Proxy**: [`mazhic87/x402-llm-proxy`](https://github.com/mazhic87/x402-llm-proxy) (`npx x402-llm-proxy`)
 - **DeFi & Token Security CLI**: [`mazhic87/x402-rug-guard`](https://github.com/mazhic87/x402-rug-guard) (`npx x402-rug-guard`)

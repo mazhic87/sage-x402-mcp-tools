@@ -1,0 +1,13 @@
+# Smithery MCP configuration for Sage Frontier AI & x402 API Gateway
+# Live hosted endpoint: https://sagex402.xyz/mcp
+startCommand:
+  type: http
+  configSchema:
+    type: object
+    required: []
+    properties:
+      sageApiKey:
+        type: string
+        title: Sage Prepaid API Key (Optional)
+        description: Optional prepaid key (sk-sage-...) from https://sagex402.xyz/topup for zero-signature tool calls. Leave blank to browse tools or use per-request x402 USDC settlement.
+  exampleConfig: {}
