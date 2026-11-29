@@ -567,7 +567,10 @@ ${renderHeader("topup")}
     }
   });
 
-  $("btnCheck").addEventListener("click", () => checkBalance(false));
+  $("btnCheck").addEventListener("click", async () => {
+    await syncAfdianOrders(true);
+    await checkBalance(false);
+  });
 
   document.querySelectorAll("[data-amt]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -912,7 +915,15 @@ ${renderHeader("topup")}
 
   keyInput.addEventListener("input", () => { currentKeyId = null; });
 
-  if (saved) checkBalance(true);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && keyInput.value.trim()) {
+      syncAfdianOrders(true);
+    }
+  });
+
+  if (saved) {
+    checkBalance(true).then(() => syncAfdianOrders(true));
+  }
 })();
 </script>
 </body>
