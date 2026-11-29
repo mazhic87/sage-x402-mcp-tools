@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mazhic87/sage-x402-mcp-tools",
-  "title": "Sage Agent x402 Tools",
+  "title": "Sage AI Frontier & x402 MCP",
   "description": "39 Base+Solana x402 tools: $0.002-$0.030 Claude/GPT/Gemini, Jupiter, Solana guard & weather.",
-  "version": "6.2.0",
+  "version": "6.2.3",
   "websiteUrl": "https://sagex402.xyz",
   "repository": {
     "url": "https://github.com/mazhic87/sage-x402-mcp-tools",
