@@ -373,6 +373,7 @@ ${renderHeader("topup")}
       <button type="button" class="sec" id="btnFiatSync">Sync Paid Order</button>
     </div>
     <div id="fiatPreview" class="muted" style="margin-top:8px;font-size:13px">Estimated credit: <strong>$5.000000 USDC</strong> (Min &yen;1, any integer CNY)</div>
+    <p class="muted" style="margin:6px 0 0;font-size:12.5px">Note: For order protection and receipt lookup, our checkout partner requires a quick one-time verification on your first checkout. Subsequent top-ups in the same browser skip verification and complete directly.</p>
     <div id="fiatMsg" class="notice"></div>
     <details style="margin-top:12px">
       <summary>Already paid on Afdian? Claim by Order Number</summary>
