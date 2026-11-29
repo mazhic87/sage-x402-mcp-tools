@@ -1,5 +1,7 @@
-// Minimal, formal English-only API reference (GET /, zero JS) & Prepaid Top-Up console (GET /topup).
-// Zero external dependencies, zero third-party fetches, minimal attack surface.
+// Sage AI — Warm Pale-Yellow & Crisp White Editorial Frontend
+// GET /         : Full-viewport centered hero landing page (0 JS, architectural warm grid)
+// GET /models   : Frontier models, Solana/Polymarket endpoints & quickstart (0 JS)
+// GET /topup    : Minimalist API Key & Base/Solana USDC Top-Up console (also /console, /billing)
 
 function escHtml(s) {
   return String(s ?? "")
@@ -11,59 +13,82 @@ function escHtml(s) {
 
 const BASE_CSS = `
 *,*::before,*::after{box-sizing:border-box}
-body{margin:0;background:#fdfbf4;color:#1c1917;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.6;-webkit-font-smoothing:antialiased}
+html,body{margin:0;padding:0;min-height:100%}
+body{background:#fdfbf4;color:#1c1917;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:14.5px;line-height:1.6;-webkit-font-smoothing:antialiased}
+body.home-grid{background-color:#fdfbf4;background-image:linear-gradient(to right,rgba(196,174,122,0.13) 1px,transparent 1px),linear-gradient(to bottom,rgba(196,174,122,0.13) 1px,transparent 1px);background-size:48px 48px}
 a{color:#1c1917;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#d6c7a1}
 a:hover{text-decoration-color:#9a6b16}
 code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;font-size:12.5px}
 code{background:#faf6e8;border:1px solid #eae0c8;border-radius:4px;padding:2px 6px;color:#1c1917}
-pre{margin:0;background:#fff;border:1px solid #eae0c8;border-radius:8px;padding:16px 18px;overflow-x:auto;line-height:1.55;color:#1c1917;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
-header{border-top:3px solid #d4a94e;border-bottom:1px solid #ebe2cc;background:#fff}
-.nav{max-width:980px;margin:0 auto;padding:16px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{font-weight:600;font-size:16px;letter-spacing:-0.015em;text-decoration:none;color:#1c1917}
-.links{display:flex;gap:22px;font-size:13.5px;flex-wrap:wrap}
-.links a{text-decoration:none;color:#57534e}
+pre{margin:0;background:#fff;border:1px solid #eae0c8;border-radius:10px;padding:16px 18px;overflow-x:auto;line-height:1.55;color:#1c1917;box-shadow:0 1px 3px rgba(45,36,18,0.03)}
+header{border-bottom:1px solid rgba(224,210,175,0.75);background:rgba(255,255,255,0.88);backdrop-filter:blur(10px);position:sticky;top:0;z-index:10}
+.nav{max-width:1080px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.brand{display:inline-flex;align-items:center;gap:10px;font-weight:600;font-size:16px;letter-spacing:-0.02em;text-decoration:none;color:#1c1917}
+.logo-mark{width:28px;height:28px;border-radius:8px;background:#faf2d6;border:1px solid #e4d19c;display:inline-flex;align-items:center;justify-content:center}
+.links{display:flex;align-items:center;gap:24px;font-size:13.5px;flex-wrap:wrap}
+.links a{text-decoration:none;color:#57534e;font-weight:450}
 .links a:hover,.links a.active{color:#1c1917;font-weight:600}
+.nav-cta{padding:7px 16px;border-radius:999px;background:#1c1917;color:#fffdf7!important;font-weight:500!important;font-size:13px;text-decoration:none;transition:background .15s}
+.nav-cta:hover{background:#292524}
+.hero{min-height:calc(100vh - 64px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:56px 24px 64px;position:relative}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;padding:6px 14px;border-radius:999px;background:#fff;border:1px solid #e7dab6;font-size:12.5px;color:#57534e;margin-bottom:26px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
+.dot{width:7px;height:7px;border-radius:50%;background:#ca9a36;display:inline-block}
+.hero h1{margin:0 0 16px;font-size:clamp(34px,5.2vw,58px);font-weight:700;letter-spacing:-0.035em;line-height:1.12;color:#1c1917;max-width:860px}
+.hero p.sub{margin:0 0 34px;font-size:clamp(15.5px,1.8vw,19px);color:#57534e;max-width:600px;line-height:1.6}
+.hero-actions{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;margin-bottom:44px}
+.btn-pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:13px 28px;border-radius:999px;font-size:15px;font-weight:500;text-decoration:none;transition:all .15s;border:1px solid #1c1917;background:#1c1917;color:#fffdf7}
+.btn-pill:hover{background:#292524;transform:translateY(-1px)}
+.btn-pill.sec{background:#fff;color:#1c1917;border-color:#dfd2b0;box-shadow:0 1px 2px rgba(45,36,18,0.04)}
+.btn-pill.sec:hover{border-color:#b5852a;background:#faf5e4}
+.hero-strip{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 24px;font-size:13px;color:#78716c;max-width:760px}
+.pillars-wrap{background:#fff;border-top:1px solid #ece3cb;border-bottom:1px solid #ece3cb}
+.pillars{max-width:1040px;margin:0 auto;padding:56px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px}
+.pillar{padding:24px;border-radius:12px;background:#fdfbf4;border:1px solid #ece3cb}
+.pillar .tag{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#9a6b16;margin-bottom:8px}
+.pillar h3{margin:0 0 8px;font-size:16px;font-weight:600;color:#1c1917}
+.pillar p{margin:0;font-size:13.5px;color:#57534e;line-height:1.6}
 main{max-width:980px;margin:0 auto;padding:44px 24px 72px}
 main.narrow{max-width:760px}
-h1{margin:0 0 10px;font-size:28px;font-weight:600;letter-spacing:-0.025em;color:#1c1917}
+main h1{margin:0 0 10px;font-size:28px;font-weight:600;letter-spacing:-0.025em;color:#1c1917}
 h2{margin:40px 0 14px;font-size:16px;font-weight:600;color:#1c1917;letter-spacing:-0.01em}
 h3{margin:0 0 10px;font-size:14px;font-weight:600;color:#1c1917}
 p.lead{margin:0 0 24px;color:#57534e;font-size:15px;max-width:740px}
-.meta{display:flex;flex-wrap:wrap;gap:10px 26px;padding:14px 18px;background:#fff;border:1px solid #eae0c8;border-radius:8px;font-size:13px;color:#57534e;margin-bottom:32px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
+.meta{display:flex;flex-wrap:wrap;gap:10px 26px;padding:14px 18px;background:#fff;border:1px solid #eae0c8;border-radius:10px;font-size:13px;color:#57534e;margin-bottom:32px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
 .meta strong{color:#1c1917;font-weight:600}
-table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #eae0c8;border-radius:8px;overflow:hidden;font-size:13.5px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
+table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid #eae0c8;border-radius:10px;overflow:hidden;font-size:13.5px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
 th{background:#faf5e4;color:#57534e;font-weight:600;text-align:left;padding:11px 16px;border-bottom:1px solid #eae0c8;font-size:11.5px;text-transform:uppercase;letter-spacing:0.04em}
 td{padding:12px 16px;border-bottom:1px solid #f4efe0;vertical-align:top;color:#1c1917}
 tr:last-child td{border-bottom:none}
 .num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;font-weight:500}
 .muted{color:#78716c;font-size:12.5px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:18px}
-.card{border:1px solid #eae0c8;border-radius:8px;padding:22px 24px;background:#fff;margin-bottom:18px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
+.card{border:1px solid #eae0c8;border-radius:10px;padding:22px 24px;background:#fff;margin-bottom:18px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
 label{display:block;font-size:12.5px;font-weight:500;color:#44403c;margin-bottom:6px}
-input,select{width:100%;padding:9px 12px;border:1px solid #dfd3b5;border-radius:6px;font-size:13.5px;color:#1c1917;background:#fffdf8;font-family:inherit}
+input,select{width:100%;padding:9px 12px;border:1px solid #dfd3b5;border-radius:8px;font-size:13.5px;color:#1c1917;background:#fffdf8;font-family:inherit}
 input.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px}
 input:focus,select:focus{outline:none;border-color:#b5852a;background:#fff;box-shadow:0 0 0 2px rgba(181,133,42,0.14)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .row input,.row select{flex:1;min-width:180px}
 .presets{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
-.presets button{padding:6px 13px;font-size:12.5px;background:#fffdf8;color:#1c1917;border-color:#dfd3b5}
+.presets button{padding:6px 14px;font-size:12.5px;background:#fffdf8;color:#1c1917;border-color:#dfd3b5;border-radius:999px}
 .presets button.sel,.presets button:hover{border-color:#b5852a;background:#fbf2d4;color:#1c1917;font-weight:600}
-button{padding:9px 16px;border-radius:6px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid #1c1917;background:#1c1917;color:#fffdf7;white-space:nowrap}
+button{padding:9px 18px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;border:1px solid #1c1917;background:#1c1917;color:#fffdf7;white-space:nowrap}
 button:hover{background:#292524}
 button.sec{background:#fff;color:#1c1917;border-color:#dfd3b5}
 button.sec:hover{border-color:#b5852a;background:#faf5e4}
 button.sm{padding:5px 10px;font-size:12px}
 button:disabled{opacity:0.55;cursor:not-allowed}
-.notice{margin-top:12px;padding:11px 14px;border-radius:6px;font-size:13px;border:1px solid #eae0c8;background:#faf6e8;color:#1c1917;display:none}
+.notice{margin-top:12px;padding:11px 14px;border-radius:8px;font-size:13px;border:1px solid #eae0c8;background:#faf6e8;color:#1c1917;display:none}
 .notice.show{display:block}
 .notice.ok{border-color:#bbf7d0;background:#f0fdf4;color:#166534}
 .notice.err{border-color:#fecaca;background:#fef2f2;color:#991b1b}
 .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin-top:16px;padding-top:16px;border-top:1px solid #efe7d4}
 .kv div span{display:block;font-size:11.5px;color:#78716c;text-transform:uppercase;letter-spacing:0.04em}
 .kv div strong{display:block;margin-top:3px;font-size:14.5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#1c1917}
-details{border:1px solid #eae0c8;border-radius:8px;padding:14px 18px;margin-top:18px;background:#fff}
+details{border:1px solid #eae0c8;border-radius:10px;padding:14px 18px;margin-top:18px;background:#fff}
 summary{cursor:pointer;font-size:13px;font-weight:500;color:#57534e}
-footer{margin-top:52px;padding-top:22px;border-top:1px solid #eae0c8;font-size:12.5px;color:#78716c;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+footer{max-width:1040px;margin:0 auto;padding:24px;border-top:1px solid #eae0c8;font-size:12.5px;color:#78716c;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+main footer{max-width:none;margin-top:52px;padding:22px 0 0}
 `.trim();
 
 export function buildRobotsTxt(origin) {
@@ -73,8 +98,9 @@ export function buildRobotsTxt(origin) {
 export function buildSitemapXml(origin, activeRoutes) {
   const urls = [
     { loc: `${origin}/`, priority: "1.0" },
+    { loc: `${origin}/models`, priority: "0.9" },
     { loc: `${origin}/topup`, priority: "0.9" },
-    { loc: `${origin}/llms.txt`, priority: "0.9" },
+    { loc: `${origin}/llms.txt`, priority: "0.8" },
     { loc: `${origin}/openapi.json`, priority: "0.8" },
     { loc: `${origin}/.well-known/x402`, priority: "0.8" },
     { loc: `${origin}/.well-known/mcp.json`, priority: "0.8" },
@@ -87,19 +113,80 @@ export function buildSitemapXml(origin, activeRoutes) {
   );
 }
 
+const LOGO_SVG = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1.2" fill="#1c1917"/><rect x="9" y="2" width="5" height="5" rx="1.2" fill="#ca9a36"/><rect x="2" y="9" width="5" height="5" rx="1.2" fill="#ca9a36"/><rect x="9" y="9" width="5" height="5" rx="1.2" fill="#1c1917"/></svg>`;
+
 function renderHeader(active) {
   return `<header><nav class="nav">
-  <a class="brand" href="/">Sage AI</a>
+  <a class="brand" href="/"><span class="logo-mark">${LOGO_SVG}</span><span>Sage AI</span></a>
   <div class="links">
-    <a href="/"${active === "home" ? ' class="active"' : ""}>API &amp; Pricing</a>
-    <a href="/topup"${active === "topup" ? ' class="active"' : ""}>API Key &amp; Top-Up</a>
-    <a href="/llms.txt">llms.txt</a>
-    <a href="/openapi.json">OpenAPI</a>
+    <a href="/models"${active === "models" ? ' class="active"' : ""}>Models &amp; Pricing</a>
+    <a href="/models#quickstart">Agent Setup</a>
+    <a href="/openapi.json">Docs</a>
+    <a class="nav-cta" href="/topup">Open Console</a>
   </div>
 </nav></header>`;
 }
 
 export async function renderLandingHtml(origin, env, activeRoutes, networks) {
+  const count = Object.keys(activeRoutes || {}).length;
+  const version = env?.SERVICE_VERSION || "6.2.3";
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sage AI — One Gateway, Every Frontier Model</title>
+  <meta name="description" content="Direct pay-per-call HTTP x402 and prepaid USDC gateway for full-strength Claude 5.5, GPT-6.2, Gemini 4, Solana, and Polymarket data. Zero credit card required." />
+  <link rel="canonical" href="${escHtml(origin)}/" />
+  <style>${BASE_CSS}</style>
+</head>
+<body class="home-grid">
+${renderHeader("home")}
+<section class="hero">
+  <div class="eyebrow"><span class="dot"></span><span>HTTP x402 v2 &middot; Base &amp; Solana USDC &middot; v${escHtml(version)}</span></div>
+  <h1>One Gateway.<br />Every Frontier Model.</h1>
+  <p class="sub">Direct access to full-strength Claude 5.5, GPT-6.2, and Gemini 4 alongside real-time Solana &amp; Polymarket endpoints. Pay per call or pre-fund with USDC &mdash; zero credit card.</p>
+  <div class="hero-actions">
+    <a class="btn-pill" href="/topup">Open Console &rarr;</a>
+    <a class="btn-pill sec" href="/models">Models &amp; Pricing</a>
+  </div>
+  <div class="hero-strip">
+    <span>Claude Sonnet 5.5 &middot; 0.015 USDC</span>
+    <span>GPT-6.2 Astra &middot; 0.005 USDC</span>
+    <span>Gemini 4 Argon &middot; 0.006 USDC</span>
+    <span>${count} Live Endpoints &middot; Remote MCP</span>
+  </div>
+</section>
+
+<div class="pillars-wrap">
+  <div class="pillars">
+    <div class="pillar">
+      <div class="tag">01 &middot; Pay Per Call</div>
+      <h3>Native HTTP x402 Settlement</h3>
+      <p>Settle every request directly in Base or Solana USDC with zero signup and zero monthly fees. Invalid inputs are never charged.</p>
+    </div>
+    <div class="pillar">
+      <div class="tag">02 &middot; Drop-In Proxy</div>
+      <h3>Claude Code, Cursor &amp; Cline</h3>
+      <p>Run <code>npx x402-llm-proxy</code> locally to bridge any OpenAI or Anthropic client to full-strength models with hard spend caps.</p>
+    </div>
+    <div class="pillar">
+      <div class="tag">03 &middot; Prepaid Console</div>
+      <h3>0-Gas Wallet or Direct USDC</h3>
+      <p>Generate an API key in one click and fund via 0-gas browser wallet signature or direct Base / Solana USDC transfer.</p>
+    </div>
+  </div>
+</div>
+
+<footer>
+  <div>Sage AI Gateway &middot; <code>${escHtml(origin)}</code></div>
+  <div><a href="/models">Models</a> &middot; <a href="/topup">Console</a> &middot; <a href="/llms.txt">llms.txt</a> &middot; <a href="/openapi.json">OpenAPI</a> &middot; <a href="/mcp">MCP</a> &middot; <a href="/health">Status</a></div>
+</footer>
+</body>
+</html>`;
+}
+
+export function renderModelsHtml(origin, env, activeRoutes, networks) {
   const routes = Object.values(activeRoutes || {});
   const version = env?.SERVICE_VERSION || "6.2.3";
   const baseAddr =
@@ -155,16 +242,16 @@ curl -X POST ${origin}/v1/llm/claude-sonnet \\
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Sage AI — Frontier LLM &amp; x402 API Gateway</title>
-  <meta name="description" content="Direct pay-per-call x402 and prepaid API gateway for full-strength Claude 5.5, GPT-6.2, Gemini 4, Solana, and Polymarket data. Settle in Base or Solana USDC." />
-  <link rel="canonical" href="${escHtml(origin)}/" />
+  <title>Models &amp; Pricing — Sage AI</title>
+  <meta name="description" content="Complete endpoint catalog and USDC pricing for full-strength Claude 5.5, GPT-6.2, Gemini 4, Solana, and Polymarket APIs." />
+  <link rel="canonical" href="${escHtml(origin)}/models" />
   <style>${BASE_CSS}</style>
 </head>
 <body>
-${renderHeader("home")}
+${renderHeader("models")}
 <main>
-  <h1>Frontier LLM &amp; x402 API Gateway</h1>
-  <p class="lead">Direct pay-per-call access to full-strength Anthropic Claude 5.5, OpenAI GPT-6.2, and Google Gemini 4 alongside real-time Solana and prediction market endpoints. Settle per request via x402 or use a prepaid API key with Base or Solana USDC.</p>
+  <h1>Models &amp; API Pricing</h1>
+  <p class="lead">Transparent per-call pricing settled in Base or Solana USDC via HTTP x402, or per-token billing via a prepaid API key.</p>
 
   <div class="meta">
     <div><strong>Version:</strong> ${escHtml(version)}</div>
@@ -182,14 +269,14 @@ ${renderRows(llmRoutes)}
     </tbody>
   </table>
 
-  <h2>Quickstart</h2>
+  <h2 id="quickstart">Agent Setup &amp; Quickstart</h2>
   <div class="grid2">
     <div>
       <h3>1. Claude Code / Cursor / Cline (<a href="https://github.com/mazhic87/x402-llm-proxy">x402-llm-proxy</a>)</h3>
       <pre>${escHtml(proxySnippet)}</pre>
     </div>
     <div>
-      <h3>2. Direct x402 or Prepaid Key (<a href="/topup">Top-Up</a>)</h3>
+      <h3>2. Direct x402 or Prepaid Key (<a href="/topup">Open Console</a>)</h3>
       <pre>${escHtml(directSnippet)}</pre>
     </div>
   </div>
@@ -205,7 +292,7 @@ ${renderRows(dataRoutes)}
 
   <footer>
     <div>Base USDC: <code>${escHtml(baseAddr)}</code> &middot; Solana USDC: <code>${escHtml(solAddr)}</code></div>
-    <div><a href="/health">/health</a> &middot; <a href="/?format=json">JSON</a> &middot; <a href="/.well-known/x402">x402</a> &middot; <a href="/.well-known/mcp.json">MCP</a></div>
+    <div><a href="/">&larr; Home</a> &middot; <a href="/topup">Console</a> &middot; <a href="/?format=json">JSON</a> &middot; <a href="/.well-known/x402">x402</a></div>
   </footer>
 </main>
 </body>
@@ -227,7 +314,7 @@ export function renderTopupHtml(origin, env, networks) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>API Key &amp; USDC Top-Up — Sage AI</title>
+  <title>Console &amp; USDC Top-Up — Sage AI</title>
   <meta name="description" content="Generate a prepaid Sage AI API key and fund it via instant 0-gas browser wallet x402 signature or Base/Solana USDC transfer." />
   <link rel="canonical" href="${escHtml(origin)}/topup" />
   <style>${BASE_CSS}</style>
@@ -320,7 +407,7 @@ ${renderHeader("topup")}
 
   <footer>
     <div>OpenAI Base URL: <code>${escHtml(origin)}/v1</code> &middot; Anthropic Base URL: <code>${escHtml(origin)}</code></div>
-    <div><a href="/">&larr; Back to API &amp; Pricing</a></div>
+    <div><a href="/">&larr; Home</a> &middot; <a href="/models">Models &amp; Pricing</a></div>
   </footer>
 </main>
 <script>
@@ -329,6 +416,21 @@ ${renderHeader("topup")}
   const keyInput = $("apiKey");
   const saved = localStorage.getItem("sage_api_key");
   if (saved) keyInput.value = saved;
+
+  const discoveredProviders = [];
+  window.addEventListener("eip6963:announceProvider", (ev) => {
+    if (ev?.detail?.provider) discoveredProviders.push(ev.detail.provider);
+  });
+  window.dispatchEvent(new Event("eip6963:requestProvider"));
+
+  function detectEvmProvider() {
+    if (discoveredProviders.length > 0) return discoveredProviders[0];
+    if (window.ethereum) {
+      if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length > 0) return window.ethereum.providers[0];
+      return window.ethereum;
+    }
+    return window.phantom?.ethereum || window.okxwallet || window.coinbaseWalletExtension || null;
+  }
 
   function showMsg(el, text, kind) {
     el.textContent = text;
@@ -405,26 +507,6 @@ ${renderHeader("topup")}
       $("wAmt").value = btn.getAttribute("data-amt");
     });
   });
-
-  const discoveredProviders = [];
-  window.addEventListener("eip6963:announceProvider", (ev) => {
-    if (ev?.detail?.provider) discoveredProviders.push(ev.detail.provider);
-  });
-  window.dispatchEvent(new Event("eip6963:requestProvider"));
-
-  function detectEvmProvider() {
-    if (discoveredProviders.length > 0) return discoveredProviders[0];
-    if (window.ethereum) {
-      if (Array.isArray(window.ethereum.providers) && window.ethereum.providers.length > 0) {
-        return window.ethereum.providers[0];
-      }
-      return window.ethereum;
-    }
-    if (window.phantom?.ethereum) return window.phantom.ethereum;
-    if (window.okxwallet) return window.okxwallet;
-    if (window.coinbaseWalletExtension) return window.coinbaseWalletExtension;
-    return null;
-  }
 
   $("btnWalletPay").addEventListener("click", async () => {
     const k = keyInput.value.trim();
