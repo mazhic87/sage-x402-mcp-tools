@@ -229,17 +229,17 @@ export async function renderLandingHtml(origin, env, activeRoutes, networks) {
 <body class="home-grid">
 ${renderHeader("home")}
 <section class="hero">
-  <div class="eyebrow"><span class="dot"></span><span data-zh="支付宝 · 微信支付 1元起 · Base/Solana USDC · HTTP x402 v2 · v${escHtml(version)}">Alipay &middot; WeChat Pay (&yen;1+) &middot; Base &amp; Solana USDC &middot; x402 v2 &middot; v${escHtml(version)}</span></div>
+  <div class="eyebrow"><span class="dot"></span><span data-zh="上线早鸟特惠 · 支付宝/微信 1元起 · Base/Solana USDC · x402 v2 · v${escHtml(version)}">Early-Bird Launch Pricing &middot; Alipay &amp; WeChat (&yen;1+) &middot; Base &amp; Solana USDC &middot; v${escHtml(version)}</span></div>
   <h1 data-zh-html="一个网关，<br />直连全系前沿大模型。">One Gateway.<br />Every Frontier Model.</h1>
-  <p class="sub" data-zh="满血直连 Claude 5.5、GPT-6.2 与 Gemini 4，低至官价 2 折起，附带 ${count} 个实时 Solana 与预测市场工具。无需注册，支持支付宝、微信支付 1 元起充，或 Base / Solana USDC 结算。">Direct access to full-strength Claude 5.5, GPT-6.2, and Gemini 4 at up to 80% off retail, alongside ${count} live Solana &amp; Polymarket endpoints. Zero signup &mdash; fund from &yen;1 via Alipay, WeChat Pay, PayPal, or Base / Solana USDC.</p>
+  <p class="sub" data-zh="上线早鸟特惠价：满血直连 Claude 5.5、GPT-6.2 与 Gemini 4，低至官价 0.5–2.1 折，附带 ${count} 个实时 Solana 与预测市场工具。无需注册，支持支付宝、微信支付 1 元起充，或 Base / Solana USDC 结算。">Early-bird launch pricing on full-strength Claude 5.5, GPT-6.2 &amp; Gemini 4 (78%–95% off retail), plus ${count} live Solana &amp; Polymarket endpoints. Zero signup &mdash; fund from &yen;1 via Alipay, WeChat Pay, PayPal, or Base / Solana USDC.</p>
   <div class="hero-actions">
     <a class="btn-pill" href="/keys" data-zh="创建密钥 &rarr;">API Keys &rarr;</a>
     <a class="btn-pill sec" href="/topup" data-zh="立即充值（1元起）">Top-Up (from &yen;1)</a>
-    <a class="btn-pill sec" href="/models" data-zh="模型与折扣价目">Models &amp; Pricing</a>
+    <a class="btn-pill sec" href="/models" data-zh="模型与早鸟价目">Models &amp; Pricing</a>
   </div>
   <div class="hero-strip">
-    <span data-zh="Claude Sonnet 5.5 · $0.85/$4.25 百万Token（约2.8折）">Claude Sonnet 5.5 &middot; $0.85/$4.25 per 1M (~72% off)</span>
-    <span data-zh="GPT-6.2 Sol · $0.04/$0.20 百万Token">GPT-6.2 Sol &middot; $0.04/$0.20 per 1M</span>
+    <span data-zh="Claude Sonnet 5.5 · $0.65/$3.25 百万Token（早鸟2.1折）">Claude Sonnet 5.5 &middot; $0.65/$3.25 per 1M (~78% off)</span>
+    <span data-zh="GPT-6.2 Sol · $0.03/$0.15 百万Token">GPT-6.2 Sol &middot; $0.03/$0.15 per 1M</span>
     <span data-zh="支付宝 / 微信 1元起自定义充值">Alipay / WeChat from &yen;1</span>
     <span data-zh="${tokenModelsCount} 个模型 · ${count} 个实时工具 · 远程 MCP">${tokenModelsCount} Models &middot; ${count} Tools &middot; Remote MCP</span>
   </div>
@@ -313,25 +313,25 @@ export function renderModelsHtml(origin, env, activeRoutes, networks) {
   };
   const tokenModels = [...rawTokenModels].sort((a, b) => rankOf(a.id) - rankOf(b.id));
   const RETAIL_REF = {
-    "claude-sonnet-5-5": { in: "3.00", out: "15.00", zhOff: "约2.8折", enOff: "~72% off" },
-    "claude-sonnet-5": { in: "3.00", out: "15.00", zhOff: "约2.8折", enOff: "~72% off" },
-    "claude-haiku-5-5": { in: "0.80", out: "4.00", zhOff: "约0.6折", enOff: "~94% off" },
-    "claude-opus-5-5": { in: "15.00", out: "75.00", zhOff: "约1.1折", enOff: "~89% off" },
-    "claude-opus-5": { in: "15.00", out: "75.00", zhOff: "约1.3折", enOff: "~87% off" },
-    "claude-fable-5-2": { in: "15.00", out: "75.00", zhOff: "约2.1折", enOff: "~79% off" },
-    "claude-fable-5-1": { in: "15.00", out: "75.00", zhOff: "约2.6折", enOff: "~74% off" },
-    "claude-fable-5": { in: "15.00", out: "75.00", zhOff: "约2.6折", enOff: "~74% off" },
-    "gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "约0.8折", enOff: "~92% off" },
-    "gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "约0.9折", enOff: "~91% off" },
-    "gpt-6.2-sol": { in: "0.40", out: "1.60", zhOff: "约1折", enOff: "~88% off" },
-    "gpt-6.1-sol": { in: "0.40", out: "1.60", zhOff: "约1折", enOff: "~88% off" },
-    "gpt-pro/gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "约1.2折", enOff: "~88% off" },
-    "gpt-pro/gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "约1.5折", enOff: "~85% off" },
-    "gpt-official/gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "约2折", enOff: "~80% off" },
-    "gpt-official/gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "约2.5折", enOff: "~75% off" },
-    "gemini-4-argon": { in: "1.25", out: "5.00", zhOff: "约2折", enOff: "~80% off" },
-    "gemini-4-carbon": { in: "1.25", out: "5.00", zhOff: "约2折", enOff: "~80% off" },
-    "gemini-3.8-flash": { in: "0.30", out: "2.50", zhOff: "约2折", enOff: "~80% off" },
+    "claude-sonnet-5-5": { in: "3.00", out: "15.00", zhOff: "早鸟2.1折", enOff: "~78% off" },
+    "claude-sonnet-5": { in: "3.00", out: "15.00", zhOff: "早鸟2.1折", enOff: "~78% off" },
+    "claude-haiku-5-5": { in: "0.80", out: "4.00", zhOff: "早鸟0.4折", enOff: "~95% off" },
+    "claude-opus-5-5": { in: "15.00", out: "75.00", zhOff: "早鸟0.85折", enOff: "~91% off" },
+    "claude-opus-5": { in: "15.00", out: "75.00", zhOff: "早鸟1.1折", enOff: "~89% off" },
+    "claude-fable-5-2": { in: "15.00", out: "75.00", zhOff: "早鸟1.7折", enOff: "~83% off" },
+    "claude-fable-5-1": { in: "15.00", out: "75.00", zhOff: "早鸟2.1折", enOff: "~79% off" },
+    "claude-fable-5": { in: "15.00", out: "75.00", zhOff: "早鸟2.1折", enOff: "~79% off" },
+    "gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "早鸟0.5折", enOff: "~95% off" },
+    "gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "早鸟0.6折", enOff: "~94% off" },
+    "gpt-6.2-sol": { in: "0.40", out: "1.60", zhOff: "早鸟0.8折", enOff: "~92% off" },
+    "gpt-6.1-sol": { in: "0.40", out: "1.60", zhOff: "早鸟0.8折", enOff: "~92% off" },
+    "gpt-pro/gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "早鸟0.9折", enOff: "~91% off" },
+    "gpt-pro/gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "早鸟1.1折", enOff: "~89% off" },
+    "gpt-official/gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "早鸟1.6折", enOff: "~84% off" },
+    "gpt-official/gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "早鸟2折", enOff: "~80% off" },
+    "gemini-4-argon": { in: "1.25", out: "5.00", zhOff: "早鸟1.6折", enOff: "~84% off" },
+    "gemini-4-carbon": { in: "1.25", out: "5.00", zhOff: "早鸟1.6折", enOff: "~84% off" },
+    "gemini-3.8-flash": { in: "0.30", out: "2.50", zhOff: "早鸟1.5折", enOff: "~85% off" },
   };
   const groupIdsPresent = new Set(tokenModels.map((m) => m.group));
   const visibleGroups = MODEL_GROUPS.filter((g) => groupIdsPresent.has(g.id));
@@ -438,8 +438,8 @@ ${renderHeader("models")}
     <h2 style="margin-bottom:4px" data-zh="一、按百万 Token 折扣价目表（推荐：OpenAI / Anthropic / MCP 预付密钥）">1. Per-Token Frontier &amp; Economy Models (USD / 1M Tokens)</h2>
     <span class="muted" data-zh="点击任意模型 ID 即可复制">Click any model ID to copy</span>
   </div>
-  <div class="tip-banner" data-zh-html="<strong>计费换算提示：</strong>下表为<strong>每 100 万 Token（1M，约 60 万汉字 &asymp; 一整套《三体》全集字数）</strong>的单价，不是单次聊天费用！日常一问一答仅需几厘到几分钱 &mdash; 充 <strong>&yen;1 人民币</strong>可聊约 <strong>40 次满血 Claude Sonnet</strong>，或 <strong>1,000+ 次 GPT-6.2 Sol / Claude Haiku</strong>（灰色划线为官方原价参照）。">
-    <strong>How 1M Token Pricing Works:</strong> Prices below are per <strong>1,000,000 tokens (~750,000 words &mdash; roughly 10 full novels)</strong>, not per message! A typical chat turn costs fractions of a cent: <strong>$0.13 (&yen;1)</strong> runs ~40 full-IQ Claude Sonnet calls or 1,000+ GPT-6.2 Sol / Claude Haiku calls (struck-through prices show official retail benchmarks).
+  <div class="tip-banner" data-zh-html="<strong>上线早鸟特惠价 · 百万 Token 计费换算：</strong>当前处于新站早鸟让利期（流量扩大后将逐步恢复标准价）。下表为<strong>每 100 万 Token（1M，约 60 万汉字 &asymp; 一整套《三体》全集字数）</strong>的单价，不是单次聊天费用！充 <strong>&yen;1 人民币</strong>可聊约 <strong>55 次满血 Claude Sonnet</strong>，或 <strong>1,500+ 次 GPT-6.2 Sol / Claude Haiku</strong>（灰色划线为官方原价参照）。">
+    <strong>Early-Bird Launch Pricing &middot; How 1M Token Pricing Works:</strong> Special introductory rates (standard pricing will resume as volume grows). Prices below are per <strong>1,000,000 tokens (~750,000 words &mdash; roughly 10 full novels)</strong>, not per message! <strong>$0.13 (&yen;1)</strong> runs ~55 full-IQ Claude Sonnet calls or 1,500+ GPT-6.2 Sol / Claude Haiku calls (struck-through prices show official retail benchmarks).
   </div>
   <div class="tabs" id="modelTabs">
     ${filterTabs}
@@ -653,10 +653,10 @@ ${renderHeader("keys")}
       <label for="testModel" data-zh="一键在线测通（验证密钥状态、网关延迟或实发一句话对话）">1-Click Live Connectivity Test (Verify Auth, Latency, or Real Model Reply)</label>
       <div class="row">
         <select id="testModel">
-          <option value="gpt-6.2-sol">gpt-6.2-sol ($0.04/$0.20 / 1M &middot; Ultra Cheap)</option>
-          <option value="claude-haiku-5-5">claude-haiku-5-5 ($0.05/$0.25 / 1M &middot; Fast)</option>
-          <option value="claude-sonnet-5-5">claude-sonnet-5-5 ($0.85/$4.25 / 1M &middot; Flagship)</option>
-          <option value="gemini-3.8-flash">gemini-3.8-flash ($0.08/$0.40 / 1M &middot; Fast)</option>
+          <option value="gpt-6.2-sol">gpt-6.2-sol ($0.03/$0.15 / 1M &middot; Ultra Cheap)</option>
+          <option value="claude-haiku-5-5">claude-haiku-5-5 ($0.035/$0.18 / 1M &middot; Fast)</option>
+          <option value="claude-sonnet-5-5">claude-sonnet-5-5 ($0.65/$3.25 / 1M &middot; Flagship)</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash ($0.06/$0.30 / 1M &middot; Fast)</option>
           <option value="sage-qwen-coder-32b">sage-qwen-coder-32b ($0.12/$0.36 / 1M &middot; Coding)</option>
         </select>
         <button type="button" class="sm" id="btnTestChat" data-zh="发送测试对话">Send Test Message</button>
