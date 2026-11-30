@@ -719,7 +719,7 @@ export const V6_LOOP_ROUTES = {
     path: "/v1/chat/completions",
     samplePath: "/v1/chat/completions/sample",
     name: "Full-IQ OpenAI Drop-In Chat (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash · 4 Tiers)",
-    description: "Standard OpenAI /v1/chat/completions endpoint accepting Base or Solana USDC x402 micropayments with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.005, <=96k $0.010, <=180k $0.020 (up to 16,384 output tokens). Powered by full-IQ GPT-6.2 Sol, pure Claude Haiku 5.5, and Gemini 3.8 Flash.",
+    description: "Standard OpenAI /v1/chat/completions endpoint accepting Base or Solana USDC x402 micropayments with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.004, <=96k $0.008, <=180k $0.015 (up to 16,384 output tokens). Powered by full-IQ GPT-6.2 Sol, pure Claude Haiku 5.5, and Gemini 3.8 Flash.",
     priceUsd: "0.002",
     priceAtomic: 2000,
     tierSchedule: X402_CHAT_SCHEDULE.map((t) => ({

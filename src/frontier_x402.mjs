@@ -126,8 +126,8 @@ const FRONTIER_TIERS = [
     secretEnv: "HHAPI_KEY_CCMAX",
     name: "Pure Anthropic Claude Sonnet 5.5 Flagship (Zero-Injection · 4 Tiers)",
     description:
-      "Pay-per-call zero-injection Anthropic Claude Sonnet 5.5 via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.015, <=36k $0.049, <=96k $0.120, <=180k $0.240 (up to 16,384 output tokens).",
-    schedule: makeTierSchedule(["0.015", "0.049", "0.120", "0.240"], {
+      "Pay-per-call zero-injection Anthropic Claude Sonnet 5.5 via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.015, <=36k $0.045, <=96k $0.115, <=180k $0.225 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.015", "0.045", "0.115", "0.225"], {
       standard: { maxOutputTokens: 1500, defaultMaxTokens: 900 },
     }),
     tags: ["llm", "claude", "claude-sonnet", "anthropic", "coding", "agent", "flagship", "tiered", "x402"],
@@ -138,8 +138,8 @@ const FRONTIER_TIERS = [
     secretEnv: "HHAPI_KEY_CCMAX",
     name: "Pure Anthropic Claude Opus 5.5 Apex (Zero-Injection · 4 Tiers)",
     description:
-      "Pay-per-call zero-injection Anthropic Claude Opus 5.5 apex architecture & deep research via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.030, <=36k $0.095, <=96k $0.240, <=180k $0.450.",
-    schedule: makeTierSchedule(["0.030", "0.095", "0.240", "0.450"], {
+      "Pay-per-call zero-injection Anthropic Claude Opus 5.5 apex architecture & deep research via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.030, <=36k $0.090, <=96k $0.225, <=180k $0.430.",
+    schedule: makeTierSchedule(["0.030", "0.090", "0.225", "0.430"], {
       standard: { maxOutputTokens: 1500, defaultMaxTokens: 1000 },
     }),
     tags: ["llm", "claude", "claude-opus", "anthropic", "apex", "reasoning", "architecture", "tiered", "x402"],
@@ -151,8 +151,8 @@ const FRONTIER_TIERS = [
     fallbackSecretEnv: "HHAPI_KEY_GPT_STABLE",
     name: "Full-IQ OpenAI GPT-6.2 Astra Flagship (4 Tiers)",
     description:
-      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.012, <=96k $0.028, <=180k $0.055 (up to 16,384 output tokens).",
-    schedule: makeTierSchedule(["0.005", "0.012", "0.028", "0.055"]),
+      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.010, <=96k $0.024, <=180k $0.048 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.005", "0.010", "0.024", "0.048"]),
     tags: ["llm", "gpt", "gpt-6.2", "flagship", "openai", "reasoning", "coding", "tiered", "x402"],
   },
   {
@@ -162,8 +162,8 @@ const FRONTIER_TIERS = [
     fallbackSecretEnv: "HHAPI_KEY_GPT_STABLE",
     name: "OpenAI GPT-6.2 Astra Frontier LLM (Full-IQ · 4 Tiers)",
     description:
-      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra frontier reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.012, <=96k $0.028, <=180k $0.055.",
-    schedule: makeTierSchedule(["0.005", "0.012", "0.028", "0.055"]),
+      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra frontier reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.010, <=96k $0.024, <=180k $0.048.",
+    schedule: makeTierSchedule(["0.005", "0.010", "0.024", "0.048"]),
     tags: ["openai", "gpt-6", "gpt-6.2-astra", "llm", "frontier-ai", "reasoning", "tiered", "x402"],
   },
   {
@@ -172,8 +172,8 @@ const FRONTIER_TIERS = [
     secretEnv: "HHAPI_KEY_GEMINI",
     name: "Google Gemini 4 Argon Frontier Reasoning (4 Tiers)",
     description:
-      "Pay-per-call Google Gemini 4 Argon flagship reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.006, <=36k $0.016, <=96k $0.038, <=180k $0.075 (up to 16,384 output tokens).",
-    schedule: makeTierSchedule(["0.006", "0.016", "0.038", "0.075"]),
+      "Pay-per-call Google Gemini 4 Argon flagship reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.006, <=36k $0.014, <=96k $0.034, <=180k $0.068 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.006", "0.014", "0.034", "0.068"]),
     tags: ["llm", "gemini", "gemini-4", "google", "frontier", "reasoning", "tiered", "x402"],
   },
   {
@@ -182,8 +182,8 @@ const FRONTIER_TIERS = [
     secretEnv: "HHAPI_KEY_GEMINI",
     name: "Google Gemini 4 Argon Frontier LLM (4 Tiers)",
     description:
-      "Pay-per-call Google Gemini 4 Argon frontier reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.016, <=96k $0.038, <=180k $0.075.",
-    schedule: makeTierSchedule(["0.005", "0.016", "0.038", "0.075"]),
+      "Pay-per-call Google Gemini 4 Argon frontier reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.014, <=96k $0.034, <=180k $0.068.",
+    schedule: makeTierSchedule(["0.005", "0.014", "0.034", "0.068"]),
     tags: ["google", "gemini", "gemini-4-argon", "llm", "frontier-ai", "multimodal", "tiered", "x402"],
   },
   {
@@ -192,8 +192,8 @@ const FRONTIER_TIERS = [
     secretEnv: "HHAPI_KEY_CCMAX",
     name: "Pure Anthropic Claude Haiku 5.5 Fast (4 Tiers)",
     description:
-      "Pay-per-call zero-injection Anthropic Claude Haiku 5.5 via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.005, <=96k $0.012, <=180k $0.025 (up to 16,384 output tokens).",
-    schedule: makeTierSchedule(["0.002", "0.005", "0.012", "0.025"]),
+      "Pay-per-call zero-injection Anthropic Claude Haiku 5.5 via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.004, <=96k $0.009, <=180k $0.018 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.002", "0.004", "0.009", "0.018"]),
     tags: ["llm", "claude", "claude-haiku", "anthropic", "fast", "chat", "tiered", "x402"],
   },
   {
@@ -203,8 +203,8 @@ const FRONTIER_TIERS = [
     fallbackSecretEnv: "HHAPI_KEY_GPT_STABLE",
     name: "Full-IQ OpenAI GPT-6.2 Sol Fast (4 Tiers)",
     description:
-      "Pay-per-call full-IQ GPT-6.2 Sol via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.005, <=96k $0.010, <=180k $0.020 (up to 16,384 output tokens).",
-    schedule: makeTierSchedule(["0.002", "0.005", "0.010", "0.020"]),
+      "Pay-per-call full-IQ GPT-6.2 Sol via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.004, <=96k $0.008, <=180k $0.015 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.002", "0.004", "0.008", "0.015"]),
     tags: ["llm", "gpt", "gpt-6.2", "openai", "chat", "coding", "fast", "tiered", "x402"],
   },
   {
@@ -213,13 +213,13 @@ const FRONTIER_TIERS = [
     secretEnv: "HHAPI_KEY_GEMINI",
     name: "Google Gemini 3.8 Flash Fast (4 Tiers)",
     description:
-      "Pay-per-call Google Gemini 3.8 Flash via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.003, <=36k $0.007, <=96k $0.016, <=180k $0.032 (up to 16,384 output tokens).",
-    schedule: makeTierSchedule(["0.003", "0.007", "0.016", "0.032"]),
+      "Pay-per-call Google Gemini 3.8 Flash via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.003, <=36k $0.006, <=96k $0.014, <=180k $0.026 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.003", "0.006", "0.014", "0.026"]),
     tags: ["llm", "gemini", "gemini-flash", "google", "fast", "chat", "tiered", "x402"],
   },
 ];
 
-export const X402_CHAT_SCHEDULE = makeTierSchedule(["0.002", "0.005", "0.010", "0.020"]);
+export const X402_CHAT_SCHEDULE = makeTierSchedule(["0.002", "0.004", "0.008", "0.015"]);
 
 function makeFrontierHandler(tierDef) {
   const defaultTier = tierDef.schedule[0];
