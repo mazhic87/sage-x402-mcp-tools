@@ -1883,3 +1883,134 @@ export async function executePaidRouteWithApiKey({ request, env, route, executeH
     },
   });
 }
+
+// --- 7. Free Anti-Abuse Live Model Verification (POST /v1/trial/chat, 2/IP/day, 200 global/day) ---
+const ALLOWED_TRIAL_MODELS = new Set([
+  "claude-sonnet-5-5",
+  "gpt-6.2-sol",
+  "claude-haiku-5-5",
+  "gemini-3.8-flash",
+]);
+const TRIAL_IP_DAILY_LIMIT = 2;
+const TRIAL_GLOBAL_DAILY_LIMIT = 200;
+
+export async function handleFreeTrialChat({ request, env }) {
+  if (request.method !== "POST") {
+    return openaiErr("Use POST /v1/trial/chat", "invalid_request_error", "method_not_allowed", 405);
+  }
+  if (!env?.DB) {
+    return openaiErr("Database unavailable", "server_error", "db_unavailable", 503);
+  }
+
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    return openaiErr("Invalid JSON body", "invalid_request_error", "invalid_json", 400);
+  }
+
+  const reqModel = String(body?.model || "claude-sonnet-5-5").trim();
+  if (!ALLOWED_TRIAL_MODELS.has(reqModel)) {
+    return openaiErr(
+      `Model not enabled for free check. Choose one of: ${[...ALLOWED_TRIAL_MODELS].join(", ")}`,
+      "invalid_request_error",
+      "unsupported_trial_model",
+      400
+    );
+  }
+
+  const modelCfg = resolveTokenModel(reqModel);
+  if (!modelCfg || !isModelEnabled(modelCfg, env)) {
+    return openaiErr("Selected model is temporarily unavailable", "server_error", "model_unavailable", 503);
+  }
+
+  const rawPrompt = String(body?.prompt || "").trim();
+  const prompt = (rawPrompt || "Reply in one concise sentence confirming you are online, plus a 1-line Python quicksort.").slice(0, 240);
+
+  const clientIp = (
+    request.headers.get("cf-connecting-ip") ||
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "unknown"
+  ).trim();
+  const day = new Date().toISOString().slice(0, 10);
+  const now = new Date().toISOString();
+  const ipHash = await sha256Hex(`trial:${day}:${clientIp}`);
+
+  try {
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO trial_usage (ip_hash, day, count, updated_at) VALUES (?, ?, 0, ?)"
+    ).bind(ipHash, day, now).run();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO trial_usage (ip_hash, day, count, updated_at) VALUES ('__global__', ?, 0, ?)"
+    ).bind(day, now).run();
+  } catch {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS trial_usage (ip_hash TEXT NOT NULL, day TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL, PRIMARY KEY (ip_hash, day))"
+    ).run();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO trial_usage (ip_hash, day, count, updated_at) VALUES (?, ?, 0, ?)"
+    ).bind(ipHash, day, now).run();
+    await env.DB.prepare(
+      "INSERT OR IGNORE INTO trial_usage (ip_hash, day, count, updated_at) VALUES ('__global__', ?, 0, ?)"
+    ).bind(day, now).run();
+  }
+
+  const ipUpd = await env.DB.prepare(
+    "UPDATE trial_usage SET count = count + 1, updated_at = ? WHERE ip_hash = ? AND day = ? AND count < ?"
+  ).bind(now, ipHash, day, TRIAL_IP_DAILY_LIMIT).run();
+  const ipChanges = Number(ipUpd?.meta?.changes ?? (ipUpd?.success ? 1 : 0));
+  if (ipChanges !== 1) {
+    return keyJson({
+      ok: false,
+      error: {
+        code: "trial_limit_reached",
+        message: "Daily free verification limit reached (2/day per IP). Top up from ¥1 at /topup or redeem a voucher code!",
+      },
+      remaining_today: 0,
+      daily_limit: TRIAL_IP_DAILY_LIMIT,
+    }, 429);
+  }
+
+  const glUpd = await env.DB.prepare(
+    "UPDATE trial_usage SET count = count + 1, updated_at = ? WHERE ip_hash = '__global__' AND day = ? AND count < ?"
+  ).bind(now, day, TRIAL_GLOBAL_DAILY_LIMIT).run();
+  const glChanges = Number(glUpd?.meta?.changes ?? (glUpd?.success ? 1 : 0));
+  if (glChanges !== 1) {
+    await env.DB.prepare("UPDATE trial_usage SET count = MAX(0, count - 1) WHERE ip_hash = ? AND day = ?").bind(ipHash, day).run();
+    return keyJson({
+      ok: false,
+      error: {
+        code: "global_trial_limit_reached",
+        message: "Today's free verification pool is full. Top up from ¥1 at /topup or redeem an early-bird voucher code!",
+      },
+      remaining_today: 0,
+      daily_limit: TRIAL_IP_DAILY_LIMIT,
+    }, 429);
+  }
+
+  const t0 = Date.now();
+  try {
+    const res = await runTokenModelInference(
+      modelCfg,
+      [{ role: "user", content: prompt }],
+      { max_tokens: 120 },
+      env
+    );
+    const curRow = await env.DB.prepare("SELECT count FROM trial_usage WHERE ip_hash = ? AND day = ?").bind(ipHash, day).first();
+    const used = Number(curRow?.count || 1);
+    return keyJson({
+      ok: true,
+      model: modelCfg.id,
+      reply: res.text || "",
+      latency_ms: Date.now() - t0,
+      prompt_tokens: res.promptTokens || 0,
+      completion_tokens: res.completionTokens || 0,
+      remaining_today: Math.max(0, TRIAL_IP_DAILY_LIMIT - used),
+      daily_limit: TRIAL_IP_DAILY_LIMIT,
+    });
+  } catch (e) {
+    await env.DB.prepare("UPDATE trial_usage SET count = MAX(0, count - 1) WHERE ip_hash = ? AND day = ?").bind(ipHash, day).run();
+    await env.DB.prepare("UPDATE trial_usage SET count = MAX(0, count - 1) WHERE ip_hash = '__global__' AND day = ?").bind(day).run();
+    return openaiErr(e?.message || "Upstream check temporarily unavailable", "server_error", "trial_upstream_error", 502);
+  }
+}

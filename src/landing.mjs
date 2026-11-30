@@ -233,7 +233,7 @@ ${renderHeader("home")}
   <h1 data-zh-html="一个网关，<br />直连全系前沿大模型。">One Gateway.<br />Every Frontier Model.</h1>
   <p class="sub" data-zh="上线早鸟特惠价：满血直连 Claude 5.5、GPT-6.2 与 Gemini 4，低至官价 0.5–2.1 折，附带 ${count} 个实时 Solana 与预测市场工具。无需注册，支持支付宝、微信支付 1 元起充，或 Base / Solana USDC 结算。">Early-bird launch pricing on full-strength Claude 5.5, GPT-6.2 &amp; Gemini 4 (78%–95% off retail), plus ${count} live Solana &amp; Polymarket endpoints. Zero signup &mdash; fund from &yen;1 via Alipay, WeChat Pay, PayPal, or Base / Solana USDC.</p>
   <div class="hero-actions">
-    <a class="btn-pill" href="/keys" data-zh="创建密钥 &rarr;">API Keys &rarr;</a>
+    <a class="btn-pill" href="/keys#trialCard" data-zh="免费验货 / 创建密钥 &rarr;">Free Live Check &amp; Keys &rarr;</a>
     <a class="btn-pill sec" href="/topup" data-zh="立即充值（1元起）">Top-Up (from &yen;1)</a>
     <a class="btn-pill sec" href="/models" data-zh="模型与早鸟价目">Models &amp; Pricing</a>
   </div>
@@ -584,6 +584,29 @@ ${renderHeader("keys")}
 <main class="narrow">
   <h1 data-zh="API 密钥管理">API Keys</h1>
   <p class="lead" data-zh-html="免注册即可按用途创建任意多个独立密钥（如 Claude Code、Cursor、Cline、MCP 或交易脚本），各自独立统计余额、消耗与调用日志。需要充值？<a href='/topup'>前往充值页（1元起）&rarr;</a>">Create and manage multiple named keys for Claude Code, Cursor, Cline, MCP, or trading bots. Each key tracks its own balance, spend, and request history. Need funds? <a href="/topup">Go to Top-Up (from &yen;1) &rarr;</a></p>
+
+  <section class="card" id="trialCard" style="border-color:#b7dfc4;background:linear-gradient(135deg,#f6fcf8 0%,#ffffff 100%)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px">
+      <h3 style="margin:0;color:#145a32" data-zh="免费在线验货（免注册、免充值，每 IP 每日 2 次）">Free Live Model Check (Zero Balance Needed &middot; 2/day)</h3>
+      <span style="font-size:12px;color:#1b6e3c;font-weight:600" id="trialQuotaLabel" data-zh="实连真实上游满血模型 · 0 元验真伪">Direct live upstream &middot; $0 to verify</span>
+    </div>
+    <p class="muted" style="margin:0 0 12px;font-size:13px" data-zh="担心是不是满血模型或延迟高？不用先花钱，直接发一句实测真实 Claude Sonnet 5.5 / GPT-6.2 / Gemini 4，满意再 1 元起充或兑换体验码。">Want to verify real model quality and latency before spending a cent? Send a live test prompt directly to upstream Claude Sonnet 5.5, GPT-6.2, or Gemini 4 right now.</p>
+    <div class="row" style="margin-bottom:10px">
+      <select id="trialModel" style="max-width:290px">
+        <option value="claude-sonnet-5-5">claude-sonnet-5-5 ($0.65/$3.25 · Flagship)</option>
+        <option value="gpt-6.2-sol">gpt-6.2-sol ($0.03/$0.15 · Ultra Cheap)</option>
+        <option value="claude-haiku-5-5">claude-haiku-5-5 ($0.035/$0.18 · Fast)</option>
+        <option value="gemini-3.8-flash">gemini-3.8-flash ($0.06/$0.30 · Fast)</option>
+      </select>
+      <input id="trialPrompt" type="text" maxlength="240" value="Reply in one concise sentence confirming you are online, plus a 1-line Python quicksort." data-zh-ph="输入任意测试问题（如：用一句话证明你是满血模型并写1行Python快排）" autocomplete="off" />
+      <button type="button" id="btnRunTrial" style="background:#167942" data-zh="免费验货">Run Free Check</button>
+    </div>
+    <div id="trialOut" class="test-out"></div>
+    <div id="trialCta" style="display:none;margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center">
+      <a class="btn-pill" href="/topup" style="padding:6px 14px;font-size:12.5px" data-zh="满意？支付宝/微信 1元起充 &rarr;">Looks good? Top-Up from &yen;1 &rarr;</a>
+      <a class="btn-pill sec" href="/topup#redeemBox" style="padding:6px 14px;font-size:12.5px" data-zh="使用体验兑换码 &rarr;">Redeem Voucher Code &rarr;</a>
+    </div>
+  </section>
 
   <section class="card">
     <h3 data-zh="创建新 API 密钥">Create New API Key</h3>
@@ -1058,11 +1081,60 @@ ${I18N_SCRIPT}
     } catch {}
   });
 
+  function syncTrialPromptDefault() {
+    const inp = $("trialPrompt");
+    if (!inp) return;
+    const enDef = "Reply in one concise sentence confirming you are online, plus a 1-line Python quicksort.";
+    const zhDef = "用一句话确认你已在线，并写出 1 行 Python 快速排序核心代码。";
+    if (isZh() && inp.value === enDef) inp.value = zhDef;
+    else if (!isZh() && inp.value === zhDef) inp.value = enDef;
+  }
+
+  $("btnRunTrial").addEventListener("click", async () => {
+    const model = $("trialModel").value;
+    const prompt = ($("trialPrompt").value || "").trim();
+    const out = $("trialOut");
+    out.className = "test-out show";
+    out.textContent = isZh()
+      ? ("正在直连真实上游 " + model + " 验货（完全免费）...")
+      : ("Calling live upstream " + model + " (free verification)...");
+    $("btnRunTrial").disabled = true;
+    try {
+      const r = await fetch("/v1/trial/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, prompt })
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.status === 429) {
+        out.className = "test-out show";
+        out.textContent = isZh()
+          ? "今日当前 IP 免费验货次数已用完（每日 2 次）。可前往 /topup 最低 1 元充值或使用早鸟体验兑换码继续使用！"
+          : (d.error?.message || "Daily free check limit reached (2/day per IP). Top up from ¥1 at /topup or redeem a voucher code.");
+        $("trialCta").style.display = "flex";
+        return;
+      }
+      if (!r.ok || !d.ok) throw new Error(d.error?.message || ("HTTP " + r.status));
+      out.className = "test-out show ok";
+      out.textContent = isZh()
+        ? ("验货通过 (HTTP 200 · " + d.latency_ms + "ms · 模型: " + d.model + ")\\n模型回复:\\n" + String(d.reply || "").trim() + "\\n\\nToken: prompt=" + (d.prompt_tokens ?? "-") + ", completion=" + (d.completion_tokens ?? "-") + " · 今日免费验货剩余 " + d.remaining_today + "/" + d.daily_limit + " 次")
+        : ("Verified Live (HTTP 200 · " + d.latency_ms + "ms · Model: " + d.model + ")\\nReply:\\n" + String(d.reply || "").trim() + "\\n\\nTokens: prompt=" + (d.prompt_tokens ?? "-") + ", completion=" + (d.completion_tokens ?? "-") + " · Free checks left today: " + d.remaining_today + "/" + d.daily_limit);
+      $("trialCta").style.display = "flex";
+    } catch (e) {
+      out.className = "test-out show err";
+      out.textContent = (isZh() ? "验货请求失败: " : "Live check failed: ") + (e.message || String(e));
+    } finally {
+      $("btnRunTrial").disabled = false;
+    }
+  });
+
   $("btnRefreshAll").addEventListener("click", refreshAll);
   window.addEventListener("sage:lang", () => {
+    syncTrialPromptDefault();
     renderTable();
     if (selectedKey) renderDetail(selectedKey);
   });
+  syncTrialPromptDefault();
   refreshAll();
 })();
 </script>
@@ -1197,8 +1269,8 @@ ${renderHeader("topup")}
     <div id="txMsg" class="notice"></div>
   </section>
 
-  <details>
-    <summary data-zh="使用预付兑换码（Voucher Code）">Redeem Prepaid Voucher Code</summary>
+  <details open id="redeemBox">
+    <summary data-zh="使用早鸟体验码 / 预付兑换码（Voucher Code）">Redeem Early-Bird / Prepaid Voucher Code</summary>
     <div style="margin-top:12px">
       <label for="voucher" data-zh="兑换码">Voucher Code</label>
       <div class="row">

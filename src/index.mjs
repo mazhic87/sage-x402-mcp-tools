@@ -33,6 +33,7 @@ import {
   handleListModels,
   handleKeyRoutes,
   handleChatCompletions,
+  handleFreeTrialChat,
   executePaidRouteWithApiKey,
   extractBearerKey,
 } from "./keys.mjs";
@@ -635,6 +636,10 @@ export default {
 
     if (path === "/v1/models" && request.method === "GET") {
       return handleListModels(env);
+    }
+
+    if (path === "/v1/trial/chat" && request.method === "POST") {
+      return handleFreeTrialChat({ request, env });
     }
 
     if (path === "/v1/chat/completions" && request.method === "POST" && extractBearerKey(request) && !request.headers.get("payment-signature") && !request.headers.get("x-payment")) {
