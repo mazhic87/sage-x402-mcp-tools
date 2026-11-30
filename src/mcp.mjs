@@ -778,6 +778,7 @@ function buildMcpX402Challenge(origin, env, route) {
       mimeType: "application/json",
     },
     accepts,
+    ...(route.tierQuote ? { tier_quote: route.tierQuote } : {}),
     prepaid_api_key: {
       hint: "For standard MCP clients (Cline, Cursor, Claude Desktop, Windsurf, Cherry Studio) without an x402 wallet, generate a prepaid sk-sage-... key with Base or Solana USDC (from 0.10 USDC, no credit card, no KYC) and pass it via Authorization header, X-API-Key header, or ?api_key= query parameter.",
       topup_url: `${origin}/topup`,
@@ -1077,28 +1078,30 @@ export async function handleMcpRequest({ request, origin, env, ctx, activeRoutes
     const metaApiKey = String(params?._meta?.api_key || params?._meta?.sageApiKey || args._api_key || "").trim();
     const bearerKey = extractBearerKey(request) || (metaApiKey.startsWith("sk-sage-") ? metaApiKey : null);
 
+    const cleanArgs = { ...args };
+    delete cleanArgs._x402_payment;
+    delete cleanArgs._api_key;
+    const effectiveRoute = typeof route.resolveTier === "function" ? route.resolveTier(cleanArgs) : route;
+
     // Path 1: Standard MCP clients (Cline, Cursor, Claude Desktop, Windsurf, Cherry Studio) using prepaid sk-sage-... API key
     if (bearerKey && !hasX402Payment) {
       const t0 = Date.now();
       const keyHeaders = new Headers(request.headers);
       keyHeaders.set("authorization", `Bearer ${bearerKey}`);
-      const cleanArgs = { ...args };
-      delete cleanArgs._x402_payment;
-      delete cleanArgs._api_key;
-      const synthKeyReq = new Request(`${origin}${route.path}`, { method: "POST", headers: keyHeaders });
+      const synthKeyReq = new Request(`${origin}${effectiveRoute.path}`, { method: "POST", headers: keyHeaders });
       const keyRes = await executePaidRouteWithApiKey({
         request: synthKeyReq,
         env,
-        route,
-        executeHandler: async () => await route.handler(cleanArgs, env),
+        route: effectiveRoute,
+        executeHandler: async () => await route.handler(cleanArgs, env, effectiveRoute),
       });
       if (ctx) {
         logX402Event(env, ctx, {
-          path: route.path,
+          path: effectiveRoute.path,
           method: "MCP",
           event: keyRes.ok ? "mcp_api_key_200" : `mcp_api_key_${keyRes.status}`,
           network: "prepaid_key",
-          priceAtomic: route.priceAtomic,
+          priceAtomic: effectiveRoute.priceAtomic,
           latencyMs: Date.now() - t0,
           ua: request.headers.get("user-agent") || "",
         });
@@ -1112,7 +1115,7 @@ export async function handleMcpRequest({ request, origin, env, ctx, activeRoutes
 
     // Path 2: Unauthenticated probe -> return standard x402 v2 dual-chain challenge + clear prepaid MCP setup hint
     if (!hasX402Payment) {
-      const challenge = buildMcpX402Challenge(origin, env, route);
+      const challenge = buildMcpX402Challenge(origin, env, effectiveRoute);
       return rpcOk(id, {
         isError: true,
         structuredContent: challenge,
@@ -1126,18 +1129,15 @@ export async function handleMcpRequest({ request, origin, env, ctx, activeRoutes
       const encoded = typeof metaPay === "string" ? metaPay : btoa(JSON.stringify(metaPay));
       fwdHeaders.set("payment-signature", encoded);
     }
-    const cleanArgs = { ...args };
-    delete cleanArgs._x402_payment;
-    delete cleanArgs._api_key;
 
-    const synthReq = new Request(`${origin}${route.path}`, { method: "POST", headers: fwdHeaders });
+    const synthReq = new Request(`${origin}${effectiveRoute.path}`, { method: "POST", headers: fwdHeaders });
     const paidRes = await verifyAndSettleX402({
       request: synthReq,
       env,
       ctx,
-      route,
-      resourceUrl: `${origin}${route.path}`,
-      executeHandler: async () => await route.handler(cleanArgs, env),
+      route: effectiveRoute,
+      resourceUrl: `${origin}${effectiveRoute.path}`,
+      executeHandler: async () => await route.handler(cleanArgs, env, effectiveRoute),
     });
 
     const paidText = await paidRes.text();

@@ -231,6 +231,7 @@ export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, erro
     resource: buildResourceMetadata(route, resourceUrl),
     accepts: acceptsV2,
     extensions,
+    ...(route.tierQuote ? { tier_quote: route.tierQuote } : {}),
   };
 
   // JSON body carries backwards-compatible x402 v1 spec + Bazaar extensions
@@ -241,6 +242,7 @@ export function make402Response({ route, resourceUrl, acceptsV2, acceptsV1, erro
     priceUsd: route.priceUsd,
     accepts: acceptsV1,
     extensions,
+    ...(route.tierQuote ? { tier_quote: route.tierQuote } : {}),
   };
 
   return new Response(headOnly ? null : JSON.stringify(v1Body, null, 2), {

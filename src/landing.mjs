@@ -417,7 +417,34 @@ ${tokenRows}
     </div>
   </div>
 
-  <h2 data-zh="三、Solana、预测市场与实时数据工具（按次计费 / MCP）">3. Solana, Prediction Markets &amp; Live Data Tools (Per-Call / MCP)</h2>
+  <h2 data-zh="三、HTTP x402 四档动态上下文阶梯报价（无密钥按次自动匹配，最高 180k Token）">3. Auto-Tiered HTTP x402 LLM Pricing (Keyless Pay-Per-Call · Up to 180k Tokens)</h2>
+  <p class="muted" style="margin:0 0 12px" data-zh="x402 按次调用不再局限于 12k 上下文：网关会根据每次请求的输入 Token 数与 max_tokens 自动匹配最低适用阶梯并返回精准 HTTP 402 报价，支持最高 180k 输入 Token 与 16,384 输出 Token（也可传 tier 参数手动指定档位）。">No longer capped at 12k tokens: every x402 LLM call automatically selects the lowest matching tier based on prompt tokens &amp; requested <code>max_tokens</code> (up to 180k input &amp; 16,384 output tokens) and returns an exact HTTP 402 quote.</p>
+  <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th style="width:24%" data-zh="x402 端点">Endpoint</th>
+          <th class="num" data-zh="T1 标准 (&le;12k)">Standard (&le;12k)</th>
+          <th class="num" data-zh="T2 长文 (&le;36k)">Extended (&le;36k)</th>
+          <th class="num" data-zh="T3 深度 (&le;96k)">Deep (&le;96k)</th>
+          <th class="num" data-zh="T4 超长 (&le;180k)">Ultra (&le;180k)</th>
+        </tr>
+      </thead>
+      <tbody>
+${llmRoutes
+  .filter((r) => Array.isArray(r.tierSchedule) && r.tierSchedule.length === 4)
+  .map(
+    (r) =>
+      `<tr><td><code>${escHtml(r.path)}</code><div class="muted">${escHtml(r.name)}</div></td>` +
+      r.tierSchedule.map((t) => `<td class="num">${escHtml(t.price_usdc)} USDC<div class="muted">&le;${t.max_output_tokens} out</div></td>`).join("") +
+      `</tr>`
+  )
+  .join("\n")}
+      </tbody>
+    </table>
+  </div>
+
+  <h2 data-zh="四、Solana、预测市场与实时数据工具（按次计费 / MCP）">4. Solana, Prediction Markets &amp; Live Data Tools (Per-Call / MCP)</h2>
   <div style="overflow-x:auto">
     <table>
       <thead><tr><th style="width:28%" data-zh="接口路径">Endpoint</th><th data-zh="服务说明">Service</th><th class="num" style="width:15%" data-zh="单次价格">Price</th></tr></thead>
@@ -428,10 +455,10 @@ ${renderRows(dataRoutes)}
   </div>
 
   <details>
-    <summary data-zh="展开查看全部按次计费 LLM HTTP x402 端点（${llmRoutes.length} 个）">Show Per-Call HTTP x402 LLM Endpoints (${llmRoutes.length})</summary>
+    <summary data-zh="展开查看全部按次计费 LLM 端点详情（${llmRoutes.length} 个）">Show All Per-Call HTTP x402 LLM Route Descriptions (${llmRoutes.length})</summary>
     <div style="margin-top:12px;overflow-x:auto">
       <table>
-        <thead><tr><th style="width:28%">Endpoint</th><th>Model &amp; Specification</th><th class="num" style="width:15%">Price</th></tr></thead>
+        <thead><tr><th style="width:28%">Endpoint</th><th>Model &amp; Specification</th><th class="num" style="width:15%">From</th></tr></thead>
         <tbody>
 ${renderRows(llmRoutes)}
         </tbody>

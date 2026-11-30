@@ -1289,7 +1289,7 @@ export async function handleAnthropicMessages({ request, env, ctx = null }) {
   if (!upstreamKey) return anthropicErr("Claude route temporarily unavailable", "api_error", 503);
 
   const worstInputTokens = estimateAnthropicInputTokens(body);
-  const requestedMax = Math.min(Math.max(Math.round(Number(body?.max_tokens) || 2048), 16), 8192);
+  const requestedMax = Math.min(Math.max(Math.round(Number(body?.max_tokens) || 2048), 16), 16384);
   const inputHoldMicros = Math.ceil((worstInputTokens * modelCfg.inputMicrosPer1M) / 1_000_000);
   const remainingForOutput = keyRow.balance_micros - inputHoldMicros;
   const minRequired = computeTokenCostMicros(modelCfg, worstInputTokens, 64);

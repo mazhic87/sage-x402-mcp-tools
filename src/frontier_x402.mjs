@@ -1,170 +1,267 @@
-// Sage x402 v6.2.0 — 7 Full-Blood Frontier LLM x402 Endpoints (Claude 5.5 + GPT-6.2 + Gemini 3.8/4)
-// Powered by pre-configured HHAPI frontier channels with mathematically airtight anti-bleed caps
-// (strict input-character & max_tokens ceilings guarantee >=43%-90% positive margin on every call).
+// Sage x402 v6.3.0 — Dynamic 4-Tier Context Pricing for Full-Blood Frontier LLM x402 Endpoints
+// Supports 12k -> 36k -> 96k -> 180k input tokens & up to 16,384 output tokens automatically.
+// Every tier is priced with mathematically airtight anti-bleed margins (>=50%-85% positive gross margin).
 
 import { TOKEN_MODELS, runTokenModelInference } from "./keys.mjs";
+
+export const TIER_LIMITS = [
+  { id: "standard", label: "Standard (<=12k)", maxInputTokens: 12000, maxOutputTokens: 2048, defaultMaxTokens: 1024, maxMessages: 24 },
+  { id: "extended", label: "Extended (12k-36k)", maxInputTokens: 36000, maxOutputTokens: 4096, defaultMaxTokens: 2048, maxMessages: 40 },
+  { id: "deep", label: "Deep (36k-96k)", maxInputTokens: 96000, maxOutputTokens: 8192, defaultMaxTokens: 4096, maxMessages: 64 },
+  { id: "ultra", label: "Ultra (96k-180k)", maxInputTokens: 180000, maxOutputTokens: 16384, defaultMaxTokens: 4096, maxMessages: 64 },
+];
+
+// Conservative worst-case token estimator (CJK ~1.1 tok/char, ASCII/code ~1 tok/3.4 chars)
+export function estimateConservativeTokens(text) {
+  const s = String(text || "");
+  if (!s) return 0;
+  let cjk = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if ((c >= 0x4e00 && c <= 0x9fff) || (c >= 0x3000 && c <= 0x30ff) || (c >= 0xac00 && c <= 0xd7af)) cjk++;
+  }
+  const other = s.length - cjk;
+  return Math.max(1, Math.ceil(cjk * 1.1 + other / 3.4));
+}
+
+export function extractNormalizedMessages(input = {}) {
+  const messages = [];
+  if (Array.isArray(input?.messages) && input.messages.length > 0) {
+    for (const m of input.messages) {
+      if (!m || typeof m !== "object" || !m.role) continue;
+      const role = ["system", "user", "assistant"].includes(String(m.role).toLowerCase())
+        ? String(m.role).toLowerCase()
+        : "user";
+      const content = typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "");
+      messages.push({ role, content });
+    }
+  } else if (typeof input?.prompt === "string" && input.prompt.trim()) {
+    if (typeof input?.system === "string" && input.system.trim()) {
+      messages.push({ role: "system", content: input.system.trim() });
+    }
+    messages.push({ role: "user", content: input.prompt.trim() });
+  } else if (typeof input?.question === "string" && input.question.trim()) {
+    if (typeof input?.system === "string" && input.system.trim()) {
+      messages.push({ role: "system", content: input.system.trim() });
+    }
+    messages.push({ role: "user", content: input.question.trim() });
+  } else if (typeof input?.messages === "string" && input.messages.trim()) {
+    messages.push({ role: "user", content: input.messages.trim() });
+  }
+  return messages;
+}
+
+export function estimateInputPayloadTokens(input = {}) {
+  const messages = extractNormalizedMessages(input);
+  if (messages.length === 0) return { messages, totalChars: 0, estimatedTokens: 0 };
+  let totalChars = 0;
+  let estimatedTokens = 0;
+  for (const m of messages) {
+    const content = String(m.content || "");
+    totalChars += content.length;
+    estimatedTokens += estimateConservativeTokens(content) + 8;
+  }
+  return { messages, totalChars, estimatedTokens };
+}
+
+function makeTierSchedule(prices, overrides = {}) {
+  return TIER_LIMITS.map((base, idx) => {
+    const priceUsd = prices[idx];
+    const priceAtomic = Math.round(Number(priceUsd) * 1_000_000);
+    const ov = overrides[base.id] || {};
+    return {
+      ...base,
+      ...ov,
+      priceUsd,
+      priceAtomic,
+    };
+  });
+}
+
+export function buildTierResolver(baseRoute, schedule) {
+  return function resolveTier(input = {}) {
+    const { estimatedTokens, totalChars } = estimateInputPayloadTokens(input);
+    const reqMax = Number(input?.max_tokens);
+    const explicitOut = Number.isFinite(reqMax) && reqMax > 0 ? Math.round(reqMax) : 0;
+    const reqTierId = String(input?.tier || "").trim().toLowerCase();
+    const minIdxByName = schedule.findIndex((t) => t.id === reqTierId);
+
+    let chosen = schedule[schedule.length - 1];
+    for (let i = Math.max(0, minIdxByName); i < schedule.length; i++) {
+      const t = schedule[i];
+      if (estimatedTokens <= t.maxInputTokens && (explicitOut === 0 || explicitOut <= t.maxOutputTokens)) {
+        chosen = t;
+        break;
+      }
+    }
+
+    return {
+      ...baseRoute,
+      priceUsd: chosen.priceUsd,
+      priceAtomic: chosen.priceAtomic,
+      activeTier: chosen,
+      tierQuote: {
+        tier: chosen.id,
+        label: chosen.label,
+        price_usdc: chosen.priceUsd,
+        input_tokens_est: estimatedTokens,
+        input_chars: totalChars,
+        max_input_tokens: chosen.maxInputTokens,
+        max_output_tokens: chosen.maxOutputTokens,
+        tiers: schedule.map((t) => ({
+          tier: t.id,
+          max_input_tokens: t.maxInputTokens,
+          max_output_tokens: t.maxOutputTokens,
+          price_usdc: t.priceUsd,
+        })),
+      },
+    };
+  };
+}
 
 const FRONTIER_TIERS = [
   {
     path: "/v1/llm/claude-sonnet",
     modelId: "claude-sonnet-5-5",
     secretEnv: "HHAPI_KEY_CCMAX",
-    name: "Pure Anthropic Claude Sonnet 5.5 Flagship (Zero-Injection)",
+    name: "Pure Anthropic Claude Sonnet 5.5 Flagship (Zero-Injection · 4 Tiers)",
     description:
-      "Pay-per-call zero-injection Anthropic Claude Sonnet 5.5 flagship coding & agent model via Base or Solana USDC x402 ($0.015/call; up to 14,000 input chars & 1,200 output tokens). Full-strength passthrough, 2-3x cheaper than competing x402 gateways.",
-    priceUsd: "0.015",
-    priceAtomic: 15000,
-    maxInputChars: 14000,
-    maxOutputTokens: 1200,
-    defaultMaxTokens: 900,
-    tags: ["llm", "claude", "claude-sonnet", "anthropic", "coding", "agent", "flagship", "x402"],
+      "Pay-per-call zero-injection Anthropic Claude Sonnet 5.5 via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.015, <=36k $0.049, <=96k $0.120, <=180k $0.240 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.015", "0.049", "0.120", "0.240"], {
+      standard: { maxOutputTokens: 1500, defaultMaxTokens: 900 },
+    }),
+    tags: ["llm", "claude", "claude-sonnet", "anthropic", "coding", "agent", "flagship", "tiered", "x402"],
   },
   {
     path: "/v1/llm/claude-opus",
     modelId: "claude-opus-5-5",
     secretEnv: "HHAPI_KEY_CCMAX",
-    name: "Pure Anthropic Claude Opus 5.5 Apex (Zero-Injection)",
+    name: "Pure Anthropic Claude Opus 5.5 Apex (Zero-Injection · 4 Tiers)",
     description:
-      "Pay-per-call zero-injection Anthropic Claude Opus 5.5 apex architecture, debugging & deep research model via Base or Solana USDC x402 ($0.030/call; up to 14,000 input chars & 1,200 output tokens).",
-    priceUsd: "0.030",
-    priceAtomic: 30000,
-    maxInputChars: 14000,
-    maxOutputTokens: 1200,
-    defaultMaxTokens: 1000,
-    tags: ["llm", "claude", "claude-opus", "anthropic", "apex", "reasoning", "architecture", "x402"],
+      "Pay-per-call zero-injection Anthropic Claude Opus 5.5 apex architecture & deep research via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.030, <=36k $0.095, <=96k $0.240, <=180k $0.450.",
+    schedule: makeTierSchedule(["0.030", "0.095", "0.240", "0.450"], {
+      standard: { maxOutputTokens: 1500, defaultMaxTokens: 1000 },
+    }),
+    tags: ["llm", "claude", "claude-opus", "anthropic", "apex", "reasoning", "architecture", "tiered", "x402"],
   },
   {
     path: "/v1/llm/gpt-flagship",
     modelId: "gpt-6.2-astra",
     secretEnv: "HHAPI_KEY_GPT_VALUE",
     fallbackSecretEnv: "HHAPI_KEY_GPT_STABLE",
-    name: "Full-IQ OpenAI GPT-6.2 Astra Flagship",
+    name: "Full-IQ OpenAI GPT-6.2 Astra Flagship (4 Tiers)",
     description:
-      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra flagship reasoning & coding via Base or Solana USDC x402 ($0.005/call; up to 16,000 input chars & 1,200 output tokens). Zero API key or subscription required.",
-    priceUsd: "0.005",
-    priceAtomic: 5000,
-    maxInputChars: 16000,
-    maxOutputTokens: 1200,
-    defaultMaxTokens: 800,
-    tags: ["llm", "gpt", "gpt-6.2", "flagship", "openai", "reasoning", "coding", "x402"],
+      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.012, <=96k $0.028, <=180k $0.055 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.005", "0.012", "0.028", "0.055"]),
+    tags: ["llm", "gpt", "gpt-6.2", "flagship", "openai", "reasoning", "coding", "tiered", "x402"],
+  },
+  {
+    path: "/v1/llm/gpt-frontier",
+    modelId: "gpt-6.2-astra",
+    secretEnv: "HHAPI_KEY_GPT_VALUE",
+    fallbackSecretEnv: "HHAPI_KEY_GPT_STABLE",
+    name: "OpenAI GPT-6.2 Astra Frontier LLM (Full-IQ · 4 Tiers)",
+    description:
+      "Pay-per-call full-IQ OpenAI GPT-6.2 Astra frontier reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.012, <=96k $0.028, <=180k $0.055.",
+    schedule: makeTierSchedule(["0.005", "0.012", "0.028", "0.055"]),
+    tags: ["openai", "gpt-6", "gpt-6.2-astra", "llm", "frontier-ai", "reasoning", "tiered", "x402"],
   },
   {
     path: "/v1/llm/gemini-pro",
     modelId: "gemini-4-argon",
     secretEnv: "HHAPI_KEY_GEMINI",
-    name: "Google Gemini 4 Argon Frontier Reasoning",
+    name: "Google Gemini 4 Argon Frontier Reasoning (4 Tiers)",
     description:
-      "Pay-per-call Google Gemini 4 Argon flagship reasoning via Base or Solana USDC x402 ($0.006/call; up to 16,000 input chars & 1,200 output tokens). High-IQ synthesis, STEM reasoning, and coding.",
-    priceUsd: "0.006",
-    priceAtomic: 6000,
-    maxInputChars: 16000,
-    maxOutputTokens: 1200,
-    defaultMaxTokens: 800,
-    tags: ["llm", "gemini", "gemini-4", "google", "frontier", "reasoning", "x402"],
+      "Pay-per-call Google Gemini 4 Argon flagship reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.006, <=36k $0.016, <=96k $0.038, <=180k $0.075 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.006", "0.016", "0.038", "0.075"]),
+    tags: ["llm", "gemini", "gemini-4", "google", "frontier", "reasoning", "tiered", "x402"],
+  },
+  {
+    path: "/v1/llm/gemini-frontier",
+    modelId: "gemini-4-argon",
+    secretEnv: "HHAPI_KEY_GEMINI",
+    name: "Google Gemini 4 Argon Frontier LLM (4 Tiers)",
+    description:
+      "Pay-per-call Google Gemini 4 Argon frontier reasoning via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.005, <=36k $0.016, <=96k $0.038, <=180k $0.075.",
+    schedule: makeTierSchedule(["0.005", "0.016", "0.038", "0.075"]),
+    tags: ["google", "gemini", "gemini-4-argon", "llm", "frontier-ai", "multimodal", "tiered", "x402"],
   },
   {
     path: "/v1/llm/claude-haiku",
     modelId: "claude-haiku-5-5",
     secretEnv: "HHAPI_KEY_CCMAX",
-    name: "Pure Anthropic Claude Haiku 5.5 Fast",
+    name: "Pure Anthropic Claude Haiku 5.5 Fast (4 Tiers)",
     description:
-      "Pay-per-call zero-injection Anthropic Claude Haiku 5.5 via Base or Solana USDC x402 ($0.002/call; up to 12,000 input chars & 1,024 output tokens). Ultra-fast, high-precision classification, tool routing, and structured output.",
-    priceUsd: "0.002",
-    priceAtomic: 2000,
-    maxInputChars: 12000,
-    maxOutputTokens: 1024,
-    defaultMaxTokens: 512,
-    tags: ["llm", "claude", "claude-haiku", "anthropic", "fast", "chat", "x402"],
+      "Pay-per-call zero-injection Anthropic Claude Haiku 5.5 via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.005, <=96k $0.012, <=180k $0.025 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.002", "0.005", "0.012", "0.025"]),
+    tags: ["llm", "claude", "claude-haiku", "anthropic", "fast", "chat", "tiered", "x402"],
   },
   {
     path: "/v1/llm/gpt-fast",
     modelId: "gpt-6.2-sol",
     secretEnv: "HHAPI_KEY_GPT_VALUE",
     fallbackSecretEnv: "HHAPI_KEY_GPT_STABLE",
-    name: "Full-IQ OpenAI GPT-6.2 Sol Fast",
+    name: "Full-IQ OpenAI GPT-6.2 Sol Fast (4 Tiers)",
     description:
-      "Pay-per-call full-IQ GPT-6.2 Sol (OpenAI format, zero API key) via Base or Solana USDC x402 ($0.002/call; up to 12,000 input chars & 1,024 output tokens). Ideal for fast coding, JSON extraction, and high-frequency agent loops.",
-    priceUsd: "0.002",
-    priceAtomic: 2000,
-    maxInputChars: 12000,
-    maxOutputTokens: 1024,
-    defaultMaxTokens: 512,
-    tags: ["llm", "gpt", "gpt-6.2", "openai", "chat", "coding", "fast", "x402"],
+      "Pay-per-call full-IQ GPT-6.2 Sol via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.005, <=96k $0.010, <=180k $0.020 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.002", "0.005", "0.010", "0.020"]),
+    tags: ["llm", "gpt", "gpt-6.2", "openai", "chat", "coding", "fast", "tiered", "x402"],
   },
   {
     path: "/v1/llm/gemini-flash",
     modelId: "gemini-3.8-flash",
     secretEnv: "HHAPI_KEY_GEMINI",
-    name: "Google Gemini 3.8 Flash Fast",
+    name: "Google Gemini 3.8 Flash Fast (4 Tiers)",
     description:
-      "Pay-per-call Google Gemini 3.8 Flash via Base or Solana USDC x402 ($0.003/call; up to 16,000 input chars & 1,200 output tokens). Fast reasoning, web synthesis, and structured JSON output.",
-    priceUsd: "0.003",
-    priceAtomic: 3000,
-    maxInputChars: 16000,
-    maxOutputTokens: 1200,
-    defaultMaxTokens: 640,
-    tags: ["llm", "gemini", "gemini-flash", "google", "fast", "chat", "x402"],
+      "Pay-per-call Google Gemini 3.8 Flash via Base or Solana USDC x402 with automatic 4-tier context scaling: <=12k tokens $0.003, <=36k $0.007, <=96k $0.016, <=180k $0.032 (up to 16,384 output tokens).",
+    schedule: makeTierSchedule(["0.003", "0.007", "0.016", "0.032"]),
+    tags: ["llm", "gemini", "gemini-flash", "google", "fast", "chat", "tiered", "x402"],
   },
 ];
 
-function normalizeMessages(input, maxInputChars) {
-  let messages = [];
-  if (Array.isArray(input?.messages) && input.messages.length > 0) {
-    messages = input.messages
-      .filter((m) => m && typeof m === "object" && m.role)
-      .map((m) => ({
-        role: ["system", "user", "assistant"].includes(String(m.role).toLowerCase())
-          ? String(m.role).toLowerCase()
-          : "user",
-        content: typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? ""),
-      }));
-  } else if (typeof input?.prompt === "string" && input.prompt.trim()) {
-    if (typeof input?.system === "string" && input.system.trim()) {
-      messages.push({ role: "system", content: input.system.trim() });
-    }
-    messages.push({ role: "user", content: input.prompt.trim() });
-  } else if (typeof input?.messages === "string" && input.messages.trim()) {
-    messages.push({ role: "user", content: input.messages.trim() });
-  }
+export const X402_CHAT_SCHEDULE = makeTierSchedule(["0.002", "0.005", "0.010", "0.020"]);
 
-  if (messages.length === 0) {
-    throw new Error("Provide `prompt` (string) or non-empty `messages` array ([{ role: 'user', content: '...' }])");
-  }
-  if (messages.length > 16) {
-    throw new Error("Max 16 messages per flat-rate x402 call (uncharged). Use a prepaid Bearer API key at / for long multi-turn sessions.");
-  }
+function makeFrontierHandler(tierDef) {
+  const defaultTier = tierDef.schedule[0];
+  return async (input = {}, env = {}, resolvedRoute = null) => {
+    const baseModelCfg = TOKEN_MODELS.find((m) => m.id === tierDef.modelId);
+    if (!baseModelCfg) throw new Error(`Model config not found for ${tierDef.modelId}`);
 
-  const totalChars = messages.reduce((sum, m) => sum + String(m.content || "").length, 0);
-  if (totalChars === 0) {
-    throw new Error("Message content cannot be empty");
-  }
-  if (totalChars > maxInputChars) {
-    throw new Error(
-      `Input length ${totalChars} chars exceeds flat-rate x402 cap of ${maxInputChars} chars (uncharged). Shorten prompt or top up a per-token prepaid API key at / for up to 200k context.`
-    );
-  }
-  return { messages, totalChars };
-}
-
-function makeFrontierHandler(tier) {
-  return async (input = {}, env = {}) => {
-    const baseModelCfg = TOKEN_MODELS.find((m) => m.id === tier.modelId);
-    if (!baseModelCfg) throw new Error(`Model config not found for ${tier.modelId}`);
-
-    let secretEnv = tier.secretEnv;
-    if (!(env?.[secretEnv] || "").trim() && tier.fallbackSecretEnv && (env?.[tier.fallbackSecretEnv] || "").trim()) {
-      secretEnv = tier.fallbackSecretEnv;
+    let secretEnv = tierDef.secretEnv;
+    if (!(env?.[secretEnv] || "").trim() && tierDef.fallbackSecretEnv && (env?.[tierDef.fallbackSecretEnv] || "").trim()) {
+      secretEnv = tierDef.fallbackSecretEnv;
     }
     if (!(env?.[secretEnv] || "").trim()) {
-      throw new Error(`Frontier route ${tier.modelId} temporarily unavailable (uncharged)`);
+      throw new Error(`Frontier route ${tierDef.modelId} temporarily unavailable (uncharged)`);
     }
 
-    const { messages, totalChars } = normalizeMessages(input, tier.maxInputChars);
+    const activeTier = resolvedRoute?.activeTier || defaultTier;
+    const { messages, totalChars, estimatedTokens } = estimateInputPayloadTokens(input);
+    if (messages.length === 0) {
+      throw new Error("Provide `prompt` (string) or non-empty `messages` array ([{ role: 'user', content: '...' }])");
+    }
+    if (totalChars === 0) {
+      throw new Error("Message content cannot be empty");
+    }
+    if (messages.length > activeTier.maxMessages) {
+      throw new Error(
+        `Max ${activeTier.maxMessages} messages for tier '${activeTier.id}' (uncharged). Pass tier:'deep'/'ultra' or use a per-token prepaid API key at /keys.`
+      );
+    }
+    if (estimatedTokens > activeTier.maxInputTokens) {
+      const maxSupported = tierDef.schedule[tierDef.schedule.length - 1].maxInputTokens;
+      throw new Error(
+        estimatedTokens > maxSupported
+          ? `Estimated input (~${estimatedTokens.toLocaleString()} tokens) exceeds max x402 Ultra tier (${maxSupported.toLocaleString()} tokens, uncharged). Use a per-token prepaid API key at /keys.`
+          : `Estimated input (~${estimatedTokens.toLocaleString()} tokens) exceeds paid tier '${activeTier.id}' cap (${activeTier.maxInputTokens.toLocaleString()} tokens, uncharged). Retry to auto-quote the matching tier.`
+      );
+    }
+
     const reqMax = Number(input.max_tokens);
     const maxTokens =
       Number.isFinite(reqMax) && reqMax > 0
-        ? Math.min(Math.max(Math.round(reqMax), 16), tier.maxOutputTokens)
-        : tier.defaultMaxTokens;
+        ? Math.min(Math.max(Math.round(reqMax), 16), activeTier.maxOutputTokens)
+        : activeTier.defaultMaxTokens;
 
     const opts = { max_tokens: maxTokens };
     if (input.temperature !== undefined && input.temperature !== null && Number.isFinite(Number(input.temperature))) {
@@ -184,7 +281,7 @@ function makeFrontierHandler(tier) {
       id: `chatcmpl-sage-${Date.now().toString(36)}`,
       object: "chat.completion",
       created: Math.floor(Date.now() / 1000),
-      model: tier.modelId,
+      model: tierDef.modelId,
       choices: [
         {
           index: 0,
@@ -198,11 +295,12 @@ function makeFrontierHandler(tier) {
         total_tokens: (result.promptTokens || 0) + (result.completionTokens || 0),
       },
       x402_tier: {
-        endpoint: tier.path,
-        price_usdc: tier.priceUsd,
-        input_chars: totalChars,
-        max_input_chars: tier.maxInputChars,
-        max_output_tokens: tier.maxOutputTokens,
+        endpoint: tierDef.path,
+        tier: activeTier.id,
+        price_usdc: activeTier.priceUsd,
+        input_tokens_est: estimatedTokens,
+        max_input_tokens: activeTier.maxInputTokens,
+        max_output_tokens: activeTier.maxOutputTokens,
       },
     };
   };
@@ -210,58 +308,77 @@ function makeFrontierHandler(tier) {
 
 export function getEnabledFrontierX402Routes(env = {}) {
   const routes = {};
-  for (const tier of FRONTIER_TIERS) {
-    const hasPrimary = Boolean((env?.[tier.secretEnv] || "").trim());
-    const hasFallback = Boolean(tier.fallbackSecretEnv && (env?.[tier.fallbackSecretEnv] || "").trim());
+  for (const tierDef of FRONTIER_TIERS) {
+    const hasPrimary = Boolean((env?.[tierDef.secretEnv] || "").trim());
+    const hasFallback = Boolean(tierDef.fallbackSecretEnv && (env?.[tierDef.fallbackSecretEnv] || "").trim());
     if (!hasPrimary && !hasFallback) continue;
 
-    routes[tier.path] = {
-      path: tier.path,
-      samplePath: `${tier.path}/sample`,
-      name: tier.name,
-      description: tier.description,
-      priceUsd: tier.priceUsd,
-      priceAtomic: tier.priceAtomic,
+    const baseTier = tierDef.schedule[0];
+    const maxTier = tierDef.schedule[tierDef.schedule.length - 1];
+    const routeObj = {
+      path: tierDef.path,
+      samplePath: `${tierDef.path}/sample`,
+      name: tierDef.name,
+      description: tierDef.description,
+      priceUsd: baseTier.priceUsd,
+      priceAtomic: baseTier.priceAtomic,
+      tierSchedule: tierDef.schedule.map((t) => ({
+        tier: t.id,
+        max_input_tokens: t.maxInputTokens,
+        max_output_tokens: t.maxOutputTokens,
+        price_usdc: t.priceUsd,
+      })),
       category: "ai",
-      tags: tier.tags,
+      tags: tierDef.tags,
       bazaarInput: {
         prompt: "Explain EIP-3009 gasless USDC transfers on Base in 2 concise bullet points.",
         max_tokens: 256,
       },
       bazaarOutput: {
         object: "chat.completion",
-        model: tier.modelId,
+        model: tierDef.modelId,
         choices: [{ index: 0, message: { role: "assistant", content: "..." }, finish_reason: "stop" }],
         usage: { prompt_tokens: 24, completion_tokens: 68, total_tokens: 92 },
       },
       inputSchema: {
         type: "object",
         properties: {
-          prompt: { type: "string", description: `Prompt text (max ${tier.maxInputChars} chars; alternative to messages)` },
+          prompt: { type: "string", description: `Prompt text (auto-tiered up to ${maxTier.maxInputTokens.toLocaleString()} tokens)` },
           system: { type: "string", description: "Optional system prompt" },
           messages: {
             type: "array",
-            description: `OpenAI chat messages array [{ role, content }] (total max ${tier.maxInputChars} chars)`,
+            description: `OpenAI chat messages array [{ role, content }] (auto-tiered up to ${maxTier.maxInputTokens.toLocaleString()} tokens)`,
           },
           max_tokens: {
             type: "integer",
             minimum: 16,
-            maximum: tier.maxOutputTokens,
-            default: tier.defaultMaxTokens,
-            description: `Output token cap (clamped to <= ${tier.maxOutputTokens})`,
+            maximum: maxTier.maxOutputTokens,
+            default: baseTier.defaultMaxTokens,
+            description: `Output token cap (auto-upgrades tier when > ${baseTier.maxOutputTokens}, up to ${maxTier.maxOutputTokens})`,
+          },
+          tier: {
+            type: "string",
+            enum: ["standard", "extended", "deep", "ultra"],
+            description: "Optional explicit context/output tier override (auto-detected from prompt length & max_tokens if omitted)",
           },
           temperature: { type: "number", minimum: 0, maximum: 1.5 },
         },
       },
-      handler: makeFrontierHandler(tier),
+      handler: makeFrontierHandler(tierDef),
       sample: {
         ok: true,
         sample: true,
-        note: `Static preview of ${tier.path} (${tier.modelId}, $${tier.priceUsd} Base or Solana USDC via x402)`,
+        note: `Static preview of ${tierDef.path} (${tierDef.modelId}, auto-tiered $${baseTier.priceUsd}-$${maxTier.priceUsd} USDC via x402)`,
+        tiers: tierDef.schedule.map((t) => ({
+          tier: t.id,
+          max_input_tokens: t.maxInputTokens,
+          max_output_tokens: t.maxOutputTokens,
+          price_usdc: t.priceUsd,
+        })),
         data: {
           id: "chatcmpl-sage-sample",
           object: "chat.completion",
-          model: tier.modelId,
+          model: tierDef.modelId,
           choices: [
             {
               index: 0,
@@ -275,14 +392,17 @@ export function getEnabledFrontierX402Routes(env = {}) {
           ],
           usage: { prompt_tokens: 22, completion_tokens: 46, total_tokens: 68 },
           x402_tier: {
-            endpoint: tier.path,
-            price_usdc: tier.priceUsd,
-            max_input_chars: tier.maxInputChars,
-            max_output_tokens: tier.maxOutputTokens,
+            endpoint: tierDef.path,
+            tier: baseTier.id,
+            price_usdc: baseTier.priceUsd,
+            max_input_tokens: baseTier.maxInputTokens,
+            max_output_tokens: baseTier.maxOutputTokens,
           },
         },
       },
     };
+    routeObj.resolveTier = buildTierResolver(routeObj, tierDef.schedule);
+    routes[tierDef.path] = routeObj;
   }
   return routes;
 }

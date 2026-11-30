@@ -5,6 +5,7 @@
 // 4. POST /v1/chat/completions ($0.001 USDC x402 mode): Drop-in OpenAI-compatible pay-per-call chat completions powered by Cloudflare Edge AI
 
 import { TOKEN_MODELS, runTokenModelInference } from "./keys.mjs";
+import { buildTierResolver, estimateInputPayloadTokens, X402_CHAT_SCHEDULE } from "./frontier_x402.mjs";
 
 const MEM_CACHE = new Map();
 const MAX_CACHE_ENTRIES = 250;
@@ -603,34 +604,36 @@ const X402_CHAT_MODEL_MAP = {
   "qwen2.5-coder": "@cf/qwen/qwen2.5-coder-32b-instruct",
 };
 
-export async function runX402ChatCompletion(input = {}, env = {}) {
+export async function runX402ChatCompletion(input = {}, env = {}, resolvedRoute = null) {
   const t0 = Date.now();
   if (!env?.AI) {
     throw new Error("Cloudflare Workers AI binding is not configured");
   }
 
-  let messages = Array.isArray(input.messages) ? input.messages : null;
-  if (!messages && typeof input.prompt === "string" && input.prompt.trim()) {
-    messages = [{ role: "user", content: input.prompt.trim() }];
-  }
-  if (!messages || messages.length === 0) {
+  const activeTier = resolvedRoute?.activeTier || X402_CHAT_SCHEDULE[0];
+  const { messages: rawMessages, totalChars, estimatedTokens } = estimateInputPayloadTokens(input);
+  if (!rawMessages || rawMessages.length === 0) {
     throw new Error("Provide OpenAI-compatible 'messages' array (e.g. [{ role: 'user', content: '...' }])");
   }
-  if (messages.length > 24) {
-    throw new Error("Maximum 24 messages per x402 pay-per-call request");
+  if (rawMessages.length > activeTier.maxMessages) {
+    throw new Error(`Maximum ${activeTier.maxMessages} messages for tier '${activeTier.id}' (uncharged). Pass tier:'deep'/'ultra' or use a prepaid API key at /keys.`);
+  }
+  if (estimatedTokens > activeTier.maxInputTokens) {
+    const maxCap = X402_CHAT_SCHEDULE[X402_CHAT_SCHEDULE.length - 1].maxInputTokens;
+    throw new Error(
+      estimatedTokens > maxCap
+        ? `Estimated input (~${estimatedTokens.toLocaleString()} tokens) exceeds max x402 Ultra tier (${maxCap.toLocaleString()} tokens, uncharged). Use a prepaid Bearer API key at /keys for up to 200k context.`
+        : `Estimated input (~${estimatedTokens.toLocaleString()} tokens) exceeds paid tier '${activeTier.id}' cap (${activeTier.maxInputTokens.toLocaleString()} tokens, uncharged). Retry to auto-quote the matching tier.`
+    );
   }
 
-  const sanitized = messages.map(m => ({
+  const sanitized = rawMessages.map(m => ({
     role: m?.role === "system" || m?.role === "assistant" ? m.role : "user",
     content: String(m?.content || ""),
   }));
-  const totalChars = sanitized.reduce((a, m) => a + m.content.length, 0);
-  if (totalChars > 12000) {
-    throw new Error("Input length exceeds 12,000 chars cap for flat-rate $0.002 x402 /v1/chat/completions (uncharged). Use a prepaid Bearer API key at / for 200k context.");
-  }
 
   const reqModel = String(input.model || "gpt-6.2-sol").trim().toLowerCase();
-  const maxTokens = Math.min(Math.max(Math.round(Number(input.max_tokens) || 512), 16), 1024);
+  const maxTokens = Math.min(Math.max(Math.round(Number(input.max_tokens) || activeTier.defaultMaxTokens), 16), activeTier.maxOutputTokens);
   const temperature = Number.isFinite(Number(input.temperature)) ? Math.min(Math.max(Number(input.temperature), 0), 1.5) : 0.4;
 
   // Prefer full-IQ frontier models (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash) when HHAPI secrets are present
@@ -662,6 +665,14 @@ export async function runX402ChatCompletion(input = {}, env = {}) {
         prompt_tokens: out.promptTokens,
         completion_tokens: out.completionTokens,
         total_tokens: (out.promptTokens || 0) + (out.completionTokens || 0),
+      },
+      x402_tier: {
+        endpoint: "/v1/chat/completions",
+        tier: activeTier.id,
+        price_usdc: activeTier.priceUsd,
+        input_tokens_est: estimatedTokens,
+        max_input_tokens: activeTier.maxInputTokens,
+        max_output_tokens: activeTier.maxOutputTokens,
       },
       latency_ms: Date.now() - t0,
     };
@@ -707,12 +718,18 @@ export const V6_LOOP_ROUTES = {
   "/v1/chat/completions": {
     path: "/v1/chat/completions",
     samplePath: "/v1/chat/completions/sample",
-    name: "Full-IQ OpenAI Drop-In Chat (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash)",
-    description: "Standard OpenAI /v1/chat/completions endpoint accepting Base or Solana USDC x402 micropayments ($0.002/call, zero API keys) powered by full-IQ GPT-6.2 Sol, pure zero-injection Anthropic Claude Haiku 5.5, and Google Gemini 3.8 Flash (up to 12k input chars / 1,024 output tokens). For Claude Sonnet 5.5 ($0.015), Claude Opus 5.5 ($0.030), GPT-6.2 Astra ($0.005) or Gemini 4 Argon ($0.006), use /v1/llm/*.",
+    name: "Full-IQ OpenAI Drop-In Chat (GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash · 4 Tiers)",
+    description: "Standard OpenAI /v1/chat/completions endpoint accepting Base or Solana USDC x402 micropayments with automatic 4-tier context scaling: <=12k tokens $0.002, <=36k $0.005, <=96k $0.010, <=180k $0.020 (up to 16,384 output tokens). Powered by full-IQ GPT-6.2 Sol, pure Claude Haiku 5.5, and Gemini 3.8 Flash.",
     priceUsd: "0.002",
     priceAtomic: 2000,
+    tierSchedule: X402_CHAT_SCHEDULE.map((t) => ({
+      tier: t.id,
+      max_input_tokens: t.maxInputTokens,
+      max_output_tokens: t.maxOutputTokens,
+      price_usdc: t.priceUsd,
+    })),
     category: "intelligence",
-    tags: ["llm", "gpt-6.2", "claude-haiku", "gemini", "openai", "chat-completions", "frontier", "no-api-key", "x402"],
+    tags: ["llm", "gpt-6.2", "claude-haiku", "gemini", "openai", "chat-completions", "frontier", "no-api-key", "tiered", "x402"],
     bazaarInput: { model: "gpt-6.2-sol", messages: [{ role: "user", content: "Return a 1-sentence summary of HTTP 402." }], max_tokens: 120 },
     bazaarOutput: { object: "chat.completion", model: "gpt-6.2-sol", choices: [{ index: 0, message: { role: "assistant", content: "HTTP 402 enables native pay-per-request machine payments over standard web APIs." }, finish_reason: "stop" }] },
     inputSchema: {
@@ -721,7 +738,8 @@ export const V6_LOOP_ROUTES = {
       properties: {
         model: { type: "string", default: "gpt-6.2-sol", description: "Frontier model: 'gpt-6.2-sol' (full-IQ GPT), 'claude-haiku-5-5' (pure Anthropic), or 'gemini-3.8-flash' (Google)" },
         messages: { type: "array", items: { type: "object", properties: { role: { type: "string" }, content: { type: "string" } } } },
-        max_tokens: { type: "integer", minimum: 16, maximum: 1024, default: 512 },
+        max_tokens: { type: "integer", minimum: 16, maximum: 16384, default: 1024 },
+        tier: { type: "string", enum: ["standard", "extended", "deep", "ultra"], description: "Optional explicit tier override (auto-detected from prompt tokens & max_tokens if omitted)" },
         temperature: { type: "number", minimum: 0, maximum: 1.5, default: 0.4 },
       },
     },
@@ -729,7 +747,8 @@ export const V6_LOOP_ROUTES = {
     sample: {
       ok: true,
       sample: true,
-      note: "Static preview of /v1/chat/completions ($0.002 Base or Solana USDC via x402 — full-IQ GPT-6.2 Sol / Claude Haiku 5.5 / Gemini 3.8 Flash)",
+      note: "Static preview of /v1/chat/completions (auto-tiered $0.002-$0.020 Base or Solana USDC via x402 — up to 180k tokens)",
+      tiers: X402_CHAT_SCHEDULE.map((t) => ({ tier: t.id, max_input_tokens: t.maxInputTokens, max_output_tokens: t.maxOutputTokens, price_usdc: t.priceUsd })),
       data: {
         id: "chatcmpl-x402-sample",
         object: "chat.completion",
@@ -850,3 +869,8 @@ export const V6_LOOP_ROUTES = {
     },
   },
 };
+
+V6_LOOP_ROUTES["/v1/chat/completions"].resolveTier = buildTierResolver(
+  V6_LOOP_ROUTES["/v1/chat/completions"],
+  X402_CHAT_SCHEDULE
+);

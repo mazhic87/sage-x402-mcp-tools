@@ -1601,8 +1601,8 @@ export async function handleChatCompletions({ request, env }) {
     );
   }
 
-  const maxMsgs = modelCfg.backend === "hhapi_relay" ? 40 : 20;
-  const maxChars = modelCfg.backend === "hhapi_relay" ? 160000 : 48000;
+  const maxMsgs = modelCfg.backend === "hhapi_relay" ? 128 : 32;
+  const maxChars = modelCfg.backend === "hhapi_relay" ? 600000 : 96000;
   const messages = Array.isArray(body?.messages) ? body.messages.slice(-maxMsgs) : [];
   if (messages.length === 0) {
     return openaiErr("Provide non-empty 'messages' array", "invalid_request_error", "missing_messages", 400);
@@ -1615,7 +1615,7 @@ export async function handleChatCompletions({ request, env }) {
   // Atomic Pre-Hold (prevents concurrent overdraft & guarantees positive margin on paid frontier models)
   const isPaidRelay = modelCfg.backend === "hhapi_relay";
   const requestedMaxTokens = Number.isFinite(Number(body?.max_tokens))
-    ? Math.min(Math.max(Math.round(Number(body.max_tokens)), 16), 8192)
+    ? Math.min(Math.max(Math.round(Number(body.max_tokens)), 16), 16384)
     : isPaidRelay
       ? 2048
       : 1024;

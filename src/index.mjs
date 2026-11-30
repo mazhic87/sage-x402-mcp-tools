@@ -689,20 +689,31 @@ export default {
 
     const route = activeRoutes[path];
     if (route && (request.method === "POST" || request.method === "GET" || request.method === "HEAD")) {
+      let cachedInput = null;
+      let effectiveRoute = route;
+      if (request.method === "POST" && typeof route.resolveTier === "function") {
+        cachedInput = await parseInput(request, url);
+        effectiveRoute = route.resolveTier(cachedInput);
+      }
+      const runHandler = async () => {
+        const inputObj = cachedInput !== null ? cachedInput : await parseInput(request, url);
+        return await route.handler(inputObj, env, effectiveRoute);
+      };
+
       if (request.method !== "HEAD" && extractBearerKey(request) && !request.headers.get("payment-signature") && !request.headers.get("x-payment")) {
         const t0 = Date.now();
         const resp = await executePaidRouteWithApiKey({
           request,
           env,
-          route,
-          executeHandler: async () => await route.handler(await parseInput(request, url), env),
+          route: effectiveRoute,
+          executeHandler: runHandler,
         });
         logX402Event(env, ctx, {
-          path: route.path,
+          path: effectiveRoute.path,
           method: request.method,
           event: resp.ok ? "api_key_200" : `api_key_${resp.status}`,
           network: "prepaid_key",
-          priceAtomic: route.priceAtomic,
+          priceAtomic: effectiveRoute.priceAtomic,
           latencyMs: Date.now() - t0,
           ua: request.headers.get("user-agent") || "",
         });
@@ -712,9 +723,9 @@ export default {
         request,
         env,
         ctx,
-        route,
-        resourceUrl: `${origin}${route.path}`,
-        executeHandler: async () => await route.handler(await parseInput(request, url), env),
+        route: effectiveRoute,
+        resourceUrl: `${origin}${effectiveRoute.path}`,
+        executeHandler: runHandler,
       });
     }
 
