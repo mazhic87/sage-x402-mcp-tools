@@ -66,6 +66,10 @@ p.lead{margin:0 0 24px;color:#57534e;font-size:15px;max-width:760px}
 .meta{display:flex;flex-wrap:wrap;gap:10px 26px;padding:14px 18px;background:#fff;border:1px solid #eae0c8;border-radius:10px;font-size:13px;color:#57534e;margin-bottom:28px;box-shadow:0 1px 2px rgba(45,36,18,0.03)}
 .meta strong{color:#1c1917;font-weight:600}
 .badge{display:inline-block;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:600;letter-spacing:0.03em;margin-left:6px;background:#faf2d6;color:#9a6b16;border:1px solid #e7dab6;vertical-align:middle}
+.badge.off-tag{background:#ecfdf5;color:#065f46;border-color:#a7f3d0}
+.strike{display:block;font-size:11px;color:#a8a29e;text-decoration:line-through;font-weight:400;margin-top:2px}
+.tip-banner{margin:10px 0 14px;padding:12px 16px;border-radius:10px;background:#faf6e8;border:1px solid #e7dab6;font-size:13px;color:#44403c;line-height:1.6}
+.tip-banner strong{color:#1c1917}
 .tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 16px}
 .tab-btn{padding:6px 13px;border-radius:999px;border:1px solid #dfd3b5;background:#fff;color:#57534e;font-size:12.5px;font-weight:500;cursor:pointer}
 .tab-btn.active,.tab-btn:hover{background:#1c1917;color:#fffdf7;border-color:#1c1917}
@@ -283,23 +287,72 @@ export function renderModelsHtml(origin, env, activeRoutes, networks) {
     "GswD6zmVCTcjLVkgCzCTP9JgehARqhBfMQbTcdzLShet";
 
   const activeTokenModels = TOKEN_MODELS.filter((m) => isModelEnabled(m, env));
-  const tokenModels = activeTokenModels.length > 0 ? activeTokenModels : TOKEN_MODELS;
+  const rawTokenModels = activeTokenModels.length > 0 ? activeTokenModels : TOKEN_MODELS;
+  const POPULAR_ORDER = [
+    "gpt-6.2-sol",
+    "claude-haiku-5-5",
+    "gemini-3.8-flash",
+    "gpt-6.2-astra",
+    "gemini-4-argon",
+    "claude-sonnet-5-5",
+    "claude-opus-5-5",
+    "gpt-6-astra",
+    "gpt-6.1-sol",
+    "gpt-6-sol",
+    "gpt-6.1-terra",
+    "claude-sonnet-5",
+    "gemini-4-carbon",
+    "sage-qwen-coder-32b",
+    "sage-llama-3.3-70b",
+  ];
+  const rankOf = (id) => {
+    const idx = POPULAR_ORDER.indexOf(id);
+    if (idx >= 0) return idx;
+    if (id.startsWith("claude-fable")) return 500;
+    return 100;
+  };
+  const tokenModels = [...rawTokenModels].sort((a, b) => rankOf(a.id) - rankOf(b.id));
+  const RETAIL_REF = {
+    "claude-sonnet-5-5": { in: "3.00", out: "15.00", zhOff: "约2.8折", enOff: "~72% off" },
+    "claude-sonnet-5": { in: "3.00", out: "15.00", zhOff: "约2.8折", enOff: "~72% off" },
+    "claude-haiku-5-5": { in: "0.80", out: "4.00", zhOff: "约0.6折", enOff: "~94% off" },
+    "claude-opus-5-5": { in: "15.00", out: "75.00", zhOff: "约1.1折", enOff: "~89% off" },
+    "claude-opus-5": { in: "15.00", out: "75.00", zhOff: "约1.3折", enOff: "~87% off" },
+    "claude-fable-5-2": { in: "15.00", out: "75.00", zhOff: "约2.1折", enOff: "~79% off" },
+    "claude-fable-5-1": { in: "15.00", out: "75.00", zhOff: "约2.6折", enOff: "~74% off" },
+    "claude-fable-5": { in: "15.00", out: "75.00", zhOff: "约2.6折", enOff: "~74% off" },
+    "gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "约0.8折", enOff: "~92% off" },
+    "gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "约0.9折", enOff: "~91% off" },
+    "gpt-6.2-sol": { in: "0.40", out: "1.60", zhOff: "约1折", enOff: "~88% off" },
+    "gpt-6.1-sol": { in: "0.40", out: "1.60", zhOff: "约1折", enOff: "~88% off" },
+    "gpt-pro/gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "约1.2折", enOff: "~88% off" },
+    "gpt-pro/gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "约1.5折", enOff: "~85% off" },
+    "gpt-official/gpt-6.2-astra": { in: "2.50", out: "10.00", zhOff: "约2折", enOff: "~80% off" },
+    "gpt-official/gpt-6-astra": { in: "2.50", out: "10.00", zhOff: "约2.5折", enOff: "~75% off" },
+    "gemini-4-argon": { in: "1.25", out: "5.00", zhOff: "约2折", enOff: "~80% off" },
+    "gemini-4-carbon": { in: "1.25", out: "5.00", zhOff: "约2折", enOff: "~80% off" },
+    "gemini-3.8-flash": { in: "0.30", out: "2.50", zhOff: "约2折", enOff: "~80% off" },
+  };
   const groupIdsPresent = new Set(tokenModels.map((m) => m.group));
   const visibleGroups = MODEL_GROUPS.filter((g) => groupIdsPresent.has(g.id));
 
   const tokenRows = tokenModels
     .map((m) => {
       const badgeHtml = m.badge ? `<span class="badge">${escHtml(m.badge)}</span>` : "";
+      const ref = RETAIL_REF[m.id];
+      const offBadge = ref ? `<span class="badge off-tag" data-zh="${escHtml(ref.zhOff)}">${escHtml(ref.enOff)}</span>` : "";
+      const inStrike = ref ? `<span class="strike">$${escHtml(ref.in)}</span>` : "";
+      const outStrike = ref ? `<span class="strike">$${escHtml(ref.out)}</span>` : "";
       const ctxLabel = m.contextWindow ? `${Math.round(m.contextWindow / 1000)}k ctx` : "";
       const enTitle = escHtml(m.name);
       const zhTitle = escHtml(m.zhName || m.name);
       const enSub = escHtml((m.enDesc || "") + (ctxLabel ? ` · ${ctxLabel}` : ""));
       const zhSub = escHtml((m.zhDesc || m.enDesc || "") + (ctxLabel ? ` · ${ctxLabel}` : ""));
       return `<tr data-grp="${escHtml(m.group)}">
-        <td><code class="copy-id" data-copy-id="${escHtml(m.id)}" title="Click to copy model ID">${escHtml(m.id)}</code>${badgeHtml}<div class="muted" style="margin-top:4px" data-zh="${escHtml(m.groupZh || m.groupEn)}">${escHtml(m.groupEn || m.provider)}</div></td>
+        <td><code class="copy-id" data-copy-id="${escHtml(m.id)}" title="Click to copy model ID">${escHtml(m.id)}</code>${badgeHtml}${offBadge}<div class="muted" style="margin-top:4px" data-zh="${escHtml(m.groupZh || m.groupEn)}">${escHtml(m.groupEn || m.provider)}</div></td>
         <td><strong data-zh="${zhTitle}">${enTitle}</strong><div class="muted" data-zh="${zhSub}">${enSub}</div></td>
-        <td class="num">$${escHtml(m.inputUsdPer1M)}</td>
-        <td class="num">$${escHtml(m.outputUsdPer1M)}</td>
+        <td class="num"><strong>$${escHtml(m.inputUsdPer1M)}</strong>${inStrike}</td>
+        <td class="num"><strong>$${escHtml(m.outputUsdPer1M)}</strong>${outStrike}</td>
       </tr>`;
     })
     .join("\n");
@@ -385,6 +438,9 @@ ${renderHeader("models")}
     <h2 style="margin-bottom:4px" data-zh="一、按百万 Token 折扣价目表（推荐：OpenAI / Anthropic / MCP 预付密钥）">1. Per-Token Frontier &amp; Economy Models (USD / 1M Tokens)</h2>
     <span class="muted" data-zh="点击任意模型 ID 即可复制">Click any model ID to copy</span>
   </div>
+  <div class="tip-banner" data-zh-html="<strong>计费换算提示：</strong>下表为<strong>每 100 万 Token（1M，约 60 万汉字 &asymp; 一整套《三体》全集字数）</strong>的单价，不是单次聊天费用！日常一问一答仅需几厘到几分钱 &mdash; 充 <strong>&yen;1 人民币</strong>可聊约 <strong>40 次满血 Claude Sonnet</strong>，或 <strong>1,000+ 次 GPT-6.2 Sol / Claude Haiku</strong>（灰色划线为官方原价参照）。">
+    <strong>How 1M Token Pricing Works:</strong> Prices below are per <strong>1,000,000 tokens (~750,000 words &mdash; roughly 10 full novels)</strong>, not per message! A typical chat turn costs fractions of a cent: <strong>$0.13 (&yen;1)</strong> runs ~40 full-IQ Claude Sonnet calls or 1,000+ GPT-6.2 Sol / Claude Haiku calls (struck-through prices show official retail benchmarks).
+  </div>
   <div class="tabs" id="modelTabs">
     ${filterTabs}
   </div>
@@ -392,10 +448,10 @@ ${renderHeader("models")}
     <table id="tokenModelTable">
       <thead>
         <tr>
-          <th style="width:28%" data-zh="模型 ID / 分组">Model ID &amp; Route</th>
+          <th style="width:28%" data-zh="模型 ID / 折扣">Model ID &amp; Discount</th>
           <th data-zh="模型名称与说明">Model &amp; Specification</th>
-          <th class="num" style="width:13%" data-zh="输入 / 1M">Input / 1M</th>
-          <th class="num" style="width:13%" data-zh="输出 / 1M">Output / 1M</th>
+          <th class="num" style="width:14%" data-zh="输入 / 百万Token">Input / 1M</th>
+          <th class="num" style="width:14%" data-zh="输出 / 百万Token">Output / 1M</th>
         </tr>
       </thead>
       <tbody>
